@@ -10,7 +10,13 @@
 //       --hot src/play.c src/gg.c src/ggsnd.c src/ggvid.c lib/wsg/wsg.c lib/arcade/arcscreen.c \
 //       lib/arcade/arclist.c -- -Isrc -Isdk/firmware/revc/sdplayer -DZ80_NO_TRACE=1
 //   ~/armcount-venv/bin/python3 tools/armcount/armcount.py /tmp/gg-bench.elf \
-//       --load bench_data=galaga.zip --lists 2400 --from 1200
+//       --load bench_data=galaga.zip --lists 2400 --from 2
+//
+// Count from list 2 (list 1 also holds the ROMs' loading and play_start,
+// which the cart does before its first list): the power-on test and the
+// attract mode are as dear as play.
+// play_us() is bench_us() here, so the picture is drawn a part at a time
+// as on the cart.
 //
 // On the Mac (tools/armcount/host.sh, the same files): BENCH_ZIP=galaga.zip
 // BENCH_LISTS=2400 /tmp/gg-bench
@@ -26,6 +32,7 @@
 
 uint8_t bench_data[160 * 1024];         // the user's galaga.zip (about 24 KB)
 static uint8_t list[16384];
+uint32_t play_us(void) { return bench_us(); }
 static uint32_t lists;
 
 static void bench_list(void) {

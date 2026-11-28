@@ -231,7 +231,21 @@ if wanted galaga-play; then
     done
     # shellcheck disable=SC2086
     PC_CARD=$GALAGA_CARD PC_END=60000 PC_SCRIPT="$play" \
-        run galaga-play "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0 late' 'back to the menu'
+        run galaga-play "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0L [0-9.]+ms p0 s0 h0"' 'back to the menu'
+  fi
+fi
+# galaga-play's lists on MAME's ColecoVision, a second time with what a
+# byte read wrong off the cart's bus does to the VDP (its border, a table's
+# address, some VRAM) and with lists run again before it: 600 lists later
+# the registers and the tables must be as they are without (test/heal.sh)
+if wanted galaga-heal; then
+  echo galaga-heal
+  if [ $have_mame = 0 ]; then echo "  (no MAME: left out)"
+  elif [ ! -f "$out/galaga-play/lists.bin" ]; then echo "  (no galaga-play lists: run galaga-play first)"
+  elif ! "$kit/test/heal.sh" "$out/galaga-play/lists.bin" "$out/galaga-heal" > "$out/galaga-heal.log" 2>&1; then
+    echo "  FAIL:"; sed 's/^/    /' "$out/galaga-heal.log"; status=1
+  else
+    echo "  MAME: $(tail -1 "$out/galaga-heal.log" | sed 's/^heal: //')"
   fi
 fi
 # ---- the examples ----

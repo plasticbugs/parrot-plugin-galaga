@@ -45,7 +45,7 @@ The code is in `src/`:
 | `mb88.h`, `mb88.inc` | the MB88xx MCU, from MAME's `mb88xx.cpp` |
 | `ggsnd.c`, `ggsnd.h` | the WSG (`lib/wsg`) and the 54XX's noise through MAME's discrete circuit, as the cart's samples |
 | `ggvid.c`, `ggvid.h` | the palette, the tiles, the sprites and the starfield |
-| `play.c`, `play.h` | a list at a time: the board, the picture at 3/4 with the status rows in the margins, the samples |
+| `play.c`, `play.h` | a list at a time: the board, the picture at 3/4 with the status rows in the margins, the samples, and what the console has sent again in turn |
 | `ggroms.c` | the set's files by size and CRC-32 |
 | `main.c` | the console, the card, the controls and the note |
 
@@ -73,7 +73,40 @@ to build and run it).
 `test/run.sh` runs the plugin on the Mac and in MAME's ColecoVision. Without
 a card it checks the "no card" screen. With `GALAGA_CARD` set to a card
 image that holds your set in `/GALAGA` (`tools/mkcard.sh`), `galaga-play`
-plays a minute of the game and checks that no list is late.
+plays a minute of the game and checks that no list is late. Then
+`galaga-heal` (`test/heal.sh`) plays that minute's lists twice in MAME. The
+second time, some lists run twice, as they do on the console when the cart
+is late, and near the end the VDP gets what a byte read wrong off the bus
+can do to it: a green border, a table moved, and wrong names, patterns and
+colours. 600 lists later its registers and tables must be the same as the
+first time.
+
+## The picture on the console
+
+Now and then the console reads a byte of a list wrong off the cart's bus.
+That can leave a stray block on the screen, and when the byte is part of a
+VRAM address it can set a VDP register instead: the border changes colour,
+or a table moves and the whole screen turns to garbage. The console can't
+be asked what it has, so `play.c` sends it all again in turn, inside each
+list's time. One register goes with every list, so all eight are right
+again within 8 lists. A few bytes of the name table and the end of the
+sprite table go with every list too, and they come round in about 2
+seconds. The pattern and colour tables come round in about 3 seconds, or
+sooner when the picture is still.
+
+Pictures are 30 a second at most. Each one is drawn a part at a time,
+the status rows and then the play area 32 of the game's lines at a time,
+for as long as each list has time for it, so the cart keeps up. A busy
+screen like the power-on test's grid takes a few lists a picture.
+
+The note on the menu after RESET reads like `GALAGA 30/s 0L 11.2ms p0 s0
+h0`. That's pictures a second (30 at most), lists the console ran again
+because the cart was late (L, since the start), and the average time a
+list took on the cart in the last second. The last three are counts from
+the cart's bus loop since the start (`cvf_bus_counts()`): `p` counts
+addresses that looked like a select for two samples and weren't, `s`
+selects taken as their read ended, and `h` addresses that looked like the
+header ($8000) and weren't. In the model they're always 0.
 
 ## License
 

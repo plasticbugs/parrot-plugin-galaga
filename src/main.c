@@ -11,9 +11,15 @@
 // reads the ROMs from the card, takes the controls and sends the lists.
 //
 // The note on the menu after RESET (32 characters at most):
-//   "GALAGA 58/s 0 late 9.4ms"   pictures a second, lists the console ran
-//                                again since the start, and the average
-//                                time a list took, the last second
+//   "GALAGA 30/s 0L 11.2ms p0 s0 h0"   pictures a second (30 at most), lists
+//                                the console ran again since the start (L,
+//                                late), and the average time a list took,
+//                                the last second; then the cart's bus loop's
+//                                counts since the start (cvf_bus_counts): p,
+//                                addresses that looked like a select for two
+//                                samples and weren't; s, selects taken as
+//                                their read ended; h, addresses that looked
+//                                like the header ($8000) and weren't
 //   "GALAGA: 2 missing, 51xx.bin"   the card's set lacks 2 files, the first
 //                                   of them 51xx.bin
 #include <stdio.h>
@@ -108,6 +114,8 @@ static void controls(play_in_t *in) {
     in->start2 = key == 2;
 }
 
+uint32_t play_us(void) { return time_us_32(); }
+
 int main(void) {
     static const cvf_config_t cfg = {gbkernel_bin, GBKERNEL_BIN_LEN, handoff_bin, HANDOFF_BIN_LEN};
     cvf_start(&cfg);
@@ -149,11 +157,18 @@ int main(void) {
         cvf_task(time_us_32());
         cvusb_task();
         if (time_us_32() - t_note >= 1000000) {
-            static char note[48];
+            static char note[80];
             const uint32_t tenths = lists ? (work_us + lists * 50) / (lists * 100) : 0;
-            snprintf(note, sizeof note, "GALAGA %lu/s %lu late %lu.%lums", (unsigned long)(play_run.pictures - pics),
-                     (unsigned long)arc_late(&late, cvf_frames(), cvf_waiting()), (unsigned long)(tenths / 10),
-                     (unsigned long)(tenths % 10));
+            uint32_t p, sel, h;
+            cvf_bus_counts(&p, &sel, &h);
+            const unsigned long pics_s = (unsigned long)(play_run.pictures - pics),
+                                late_n = (unsigned long)arc_late(&late, cvf_frames(), cvf_waiting());
+            int len = snprintf(note, sizeof note, "GALAGA %lu/s %luL %lu.%lums p%lu s%lu h%lu", pics_s, late_n,
+                               (unsigned long)(tenths / 10), (unsigned long)(tenths % 10), (unsigned long)p,
+                               (unsigned long)sel, (unsigned long)h);
+            if (len > 32)                   // (big counts: whole milliseconds, so the bus counts fit)
+                snprintf(note, sizeof note, "GALAGA %lu/s %luL %lums p%lu s%lu h%lu", pics_s, late_n,
+                         (unsigned long)((tenths + 5) / 10), (unsigned long)p, (unsigned long)sel, (unsigned long)h);
             cvf_note(note);
             pics = play_run.pictures;
             work_us = 0;

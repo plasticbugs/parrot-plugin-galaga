@@ -33,6 +33,9 @@ void play_start(void);
 // one is due, the samples; the list into out (CVF_LIST_MAX of room).
 // Returns its length.
 size_t play_list(uint8_t *out, const play_in_t *in);
+// the cart's microseconds, for play_list to time its drawing: main.c's is
+// time_us_32(), test/bench.c's bench_us()
+uint32_t play_us(void);
 
 // the screen black (play_start does this), and an 8 x 8 glyph on it
 // (lines' bit 7 the left pixel) at character col, row, for a message
@@ -50,3 +53,5 @@ uint16_t play_hud_cell(int y, int x);
 extern arc_screen_t play_screen;
 extern arc_run_t play_run;              // .pictures: pictures made, .lists
 extern uint32_t play_coins;             // coins dropped
+extern uint32_t play_healed;            // lists with a register and names sent again
+extern uint32_t play_parts;             // parts of pictures drawn (the status rows, the chunks)

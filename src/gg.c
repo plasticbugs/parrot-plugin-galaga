@@ -86,6 +86,9 @@ static int gg_irq_vector(int cpu);
 //              to count a timer at (HL) down)  23
 //   sub  05b1  LD SP,9100 / JP 05b1        (all its work is in the IRQ)  20
 //   sub2 00b9  JR 00b9                     (all its work is in the NMI)  12
+//   sub  0596, sub2 00a4  LD A,(DE) / AND A / JR NZ  (at power-on, after
+//              their ROM checks: wait for the main CPU to clear 9100 or
+//              9101, about a fifth of a second)  23
 // and the LDIRs that copy the sprites' RAM each frame, 64 bytes three
 // times on the main CPU (0836, 0840, 084a) and on the sub (05cd, 05d7,
 // 05e1), 21 cycles a byte: the bytes the slice has room for are copied at
@@ -93,10 +96,11 @@ static int gg_irq_vector(int cpu);
 // Z80_IDLE_IF looks at each instruction, so it's a table of the loops'
 // PCs' low bytes, a bit for each CPU; gg_idle finds the loop.
 #ifndef GG_NO_IDLE
-#define GG_LOOPS 12
-#define GG_LDIR0 6                      // idle_at's LDIRs from here on
+#define GG_LOOPS 14
+#define GG_DE0 6                        // idle_at's LD A,(DE) loops from here on (taken with DE at the flag)
+#define GG_LDIR0 8                      // idle_at's LDIRs from here on
 static const struct { uint8_t cpu; uint16_t top; } idle_at[GG_LOOPS] = {
-    {0, 0x038d}, {0, 0x0540}, {0, 0x1337}, {0, 0x0414}, {1, 0x05b1}, {2, 0x00b9},
+    {0, 0x038d}, {0, 0x0540}, {0, 0x1337}, {0, 0x0414}, {1, 0x05b1}, {2, 0x00b9}, {1, 0x0596}, {2, 0x00a4},
     {0, 0x0836}, {0, 0x0840}, {0, 0x084a}, {1, 0x05cd}, {1, 0x05d7}, {1, 0x05e1}};
 static uint8_t idle_lo[256];
 static void gg_idle(int cpu, uint16_t pc);
@@ -149,12 +153,14 @@ static inline int idle_find(int cpu, uint16_t pc) {
     case 0 << 16 | 0x0414: return 3;
     case 1 << 16 | 0x05b1: return 4;
     case 2 << 16 | 0x00b9: return 5;
-    case 0 << 16 | 0x0836: return 6;
-    case 0 << 16 | 0x0840: return 7;
-    case 0 << 16 | 0x084a: return 8;
-    case 1 << 16 | 0x05cd: return 9;
-    case 1 << 16 | 0x05d7: return 10;
-    case 1 << 16 | 0x05e1: return 11;
+    case 1 << 16 | 0x0596: return 6;
+    case 2 << 16 | 0x00a4: return 7;
+    case 0 << 16 | 0x0836: return 8;
+    case 0 << 16 | 0x0840: return 9;
+    case 0 << 16 | 0x084a: return 10;
+    case 1 << 16 | 0x05cd: return 11;
+    case 1 << 16 | 0x05d7: return 12;
+    case 1 << 16 | 0x05e1: return 13;
     default: return -1;
     }
 }
@@ -162,7 +168,7 @@ static void gg_idle(int cpu, uint16_t pc) {
     const int i = idle_find(cpu, pc);
     if (i < 0) return;
     if (i >= GG_LDIR0) gg_ldir(cpu, pc);
-    else gg_idle_turns[cpu] += (uint32_t)z80_idle_wait(cpu, &idle_loop[i]);
+    else if (i < GG_DE0 || zs(cpu)->de.w == idle_loop[i].addr) gg_idle_turns[cpu] += (uint32_t)z80_idle_wait(cpu, &idle_loop[i]);
 }
 // from the ROMs' bytes: another set's code elsewhere gives turn 0 (nothing taken)
 static void idle_init(void) {
@@ -174,6 +180,11 @@ static void idle_init(void) {
     for (int i = 1; i < 4; i++) z80_wait_loop(gg_rom.main + idle_at[i].top, 8, &idle_loop[i]);
     if (!memcmp(gg_rom.sub + 0x05b1, sub_loop, sizeof sub_loop)) idle_loop[4] = (z80_wait_t){.turn = 10 + 10, .r = 2};
     z80_wait_loop(gg_rom.sub2 + 0x00b9, 8, &idle_loop[5]);
+    static const uint8_t de_loop[] = {0x1a, 0xa7, 0x20, 0xfc};     // LD A,(DE) / AND A / JR NZ: as LD A,(nn) with DE's nn
+    for (int i = GG_DE0; i < GG_LDIR0; i++)
+        if (!memcmp((idle_at[i].cpu == 1 ? gg_rom.sub : gg_rom.sub2) + idle_at[i].top, de_loop, sizeof de_loop))
+            idle_loop[i] = (z80_wait_t){.turn = 7 + 4 + 12, .r = 3, .reads = Z80_WAIT_READS_NN, .into_a = 1,
+                                        .addr = (uint16_t)(0x9100 + (idle_at[i].cpu == 2)), .mask = 0xff, .cmp = 0, .round_if_z = 0};
     for (int i = GG_LDIR0; i < GG_LOOPS; i++) {     // LDIR, ED B0
         const uint8_t *p = (idle_at[i].cpu ? gg_rom.sub : gg_rom.main) + idle_at[i].top;
         idle_loop[i].turn = p[0] == 0xed && p[1] == 0xb0;

@@ -13,6 +13,7 @@
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
+#include <stddef.h>
 #include <string.h>
 
 #ifndef GGSND_HOT
@@ -41,6 +42,7 @@ typedef struct {
     float x1, x2, y1, y2;
     float in_k;                         // rTotal / r1: the input's Millman factor
 } bp_t;
+_Static_assert(offsetof(bp_t, y2) == offsetof(bp_t, x1) + 3 * sizeof(float), "bp_t: x1 to y2 in a row");
 static float dac_v[16];                 // DST_DAC_R1: the ladder's voltage for each value
 static bp_t bp[3];                      // CHANL1 (data 2), CHANL2 (data 1), CHANL3 (data 0)
 static float mix_r_inv[3];
@@ -134,9 +136,10 @@ static inline GGSND_HOT float disc_step(void) {
         ggsnd_still++;
         return still_out;
     }
-    bp_t was[3];
-    memcpy(was, bp, sizeof was);
-    const float cap_was = cap_amp;
+    // (only the filters' state can change: their coefficients are set once)
+    uint32_t was[13];
+    for (int i = 0; i < 3; i++) memcpy(&was[i * 4], &bp[i].x1, 4 * sizeof(float));
+    memcpy(&was[12], &cap_amp, sizeof cap_amp);
 #endif
     // node order: DAC 20, filter 11 (data 2); DAC 30, filter 12 (data 1); DAC 40, filter 13 (data 0)
     const float o1 = bp_step(&bp[0], dac_v[in_now[2]]);
@@ -148,7 +151,11 @@ static inline GGSND_HOT float disc_step(void) {
     v -= cap_amp;
     v *= DISC_TO_MAME;
 #ifndef GGSND_NO_STILL
-    if (!memcmp(was, bp, sizeof was) && !memcmp(&cap_was, &cap_amp, sizeof cap_amp)) {
+    uint32_t now[13], d = 0;
+    for (int i = 0; i < 3; i++) memcpy(&now[i * 4], &bp[i].x1, 4 * sizeof(float));
+    memcpy(&now[12], &cap_amp, sizeof cap_amp);
+    for (int i = 0; i < 13; i++) d |= was[i] ^ now[i];
+    if (!d) {
         still = true;
         still_out = v;
     }
