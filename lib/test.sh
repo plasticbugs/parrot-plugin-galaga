@@ -1,0 +1,35 @@
+#!/bin/sh
+# lib/test.sh -- the smoke tests of lib/'s shared code, on this computer,
+# with the address and undefined-behaviour checkers. Each core's proof
+# against MAME is in its README; this checks the code still builds and
+# behaves. CC=gcc lib/test.sh to try another compiler.
+set -e
+kit=$(cd "$(dirname "$0")/.." && pwd)
+cc=${CC:-cc}
+out=$(mktemp -d "${TMPDIR:-/tmp}/parrotcart-lib.XXXXXX")
+trap 'rm -rf "$out"' EXIT
+flags="-std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Wno-missing-field-initializers"
+sdk=$kit/sdk/firmware/revc/sdk
+for t in z80 z80-compact z80-compact2 z80-refresh z80-idle z80lite sched mcs48 sp0250 ay8910 ay8910-small m6809 m6800 wsg scalen resnet dial nescv nescv-fast arcade; do
+    extra= src=$t
+    case $t in
+        z80-compact) src=z80 extra=-DZ80_COMPACT ;;
+        z80-compact2) src=z80 extra=-DZ80_COMPACT=2 ;;
+        z80-refresh) src=z80 extra=-DZ80_TEST_REFRESH ;;
+        z80-idle) src=z80 extra=-DZ80_TEST_IDLE ;;
+        scalen) extra="$kit/lib/scalen/scalen.c $kit/lib/scalen/scfit.c $sdk/cvscale.c" ;;
+        resnet) extra="$kit/lib/resnet/resnet.c" ;;
+        wsg) extra=-lm ;;
+        nescv) extra="$kit/lib/nescv/nescv.c" ;;
+        nescv-fast) src=nescv extra="-DNESCV_FAST_KEYS $kit/lib/nescv/nescv.c" ;;
+        ay8910) extra=-lm ;;
+        ay8910-small) src=ay8910 extra="-DAY8910_SMALL_3D=1 -lm" ;;
+        arcade) extra="$kit/lib/arcade/arclist.c $kit/lib/arcade/arcdac.c $kit/lib/arcade/arcscreen.c
+            $kit/lib/arcade/arcroms.c $sdk/swzip.c $sdk/../sdplayer/fsro.c -lm" ;;
+    esac
+    # shellcheck disable=SC2086
+    $cc $flags -I"$kit/lib" -I"$sdk" "$kit/lib/$src/test.c" $extra -o "$out/$t"
+    "$out/$t"
+done
+# tools/samplecmp.py, which lib/ay8910's README uses: on made-up sound
+python3 -I "$kit/tools/samplecmp.py" --self-test

@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Parrot Cart contributors
+//
+// Galaga: Namco's Galaga (1981) on the ColecoVision, from the user's own
+// MAME set (galaga.zip in /GALAGA on the card).
+//
+// The board (src/gg.c: three Z80s, the 06XX, the 51XX and 54XX as MB88
+// MCUs, the WSG and the 54XX's noise through MAME's discrete circuit)
+// follows MAME 0.288's galaga.cpp exactly; src/play.c runs it a list at a
+// time and makes the picture and the sound. This file starts the console,
+// reads the ROMs from the card, takes the controls and sends the lists.
+//
+// The note on the menu after RESET (32 characters at most):
+//   "GALAGA 58/s 0 late 9.4ms"   pictures a second, lists the console ran
+//                                again since the start, and the average
+//                                time a list took, the last second
+//   "GALAGA: 2 missing, 51xx.bin"   the card's set lacks 2 files, the first
+//                                   of them 51xx.bin
+#include <stdio.h>
+#include <string.h>
+
+#include "pico/stdlib.h"
+
+#include "arcade/arcdac.h"
+#include "arcade/arcroms.h"
+#include "cvdiag.h"
+#include "cvframes.h"
+#include "cvinput.h"
+#include "cvsd.h"
+#include "cvusb.h"
+#include "font8.h"
+#include "gbkernel.h"
+#include "gg.h"
+#include "ggroms.h"
+#include "handoff.h"
+#include "play.h"
+
+static uint8_t list[CVF_LIST_MAX];
+static fs_t fs;
+
+static void tick(void) { cvf_task(time_us_32()); }
+
+static void send(size_t n) {
+    while (!cvf_publish(list, n)) {
+        cvf_task(time_us_32());
+        cvusb_task();
+    }
+}
+
+// ---- a message, when the game can't start -------------------------------------------------
+static void text(int col, int row, const char *s, uint8_t colour) {
+    for (; *s; s++, col++) {
+        const int c = *s >= 32 && *s < 96 ? *s : '?';
+        play_glyph(col, row, font8[c - 32], colour);
+    }
+}
+// the plugin's icon (src/icon.txt), 4 pixels to a dot: 4 x 4 characters
+// from character col, row, white with a light red tail
+static void rocket(int col, int row) {
+    static const char *const icon[8] = {"...#....", "...#....", "..###...", ".#.#.#..",
+                                        "##.#.##.", "#..#..#.", "...#....", "........"};
+    for (int cy = 0; cy < 4; cy++)
+        for (int cx = 0; cx < 4; cx++) {
+            uint8_t lines[8];
+            for (int l = 0; l < 8; l++) {
+                const char *r = icon[(cy * 8 + l) / 4];
+                lines[l] = 0;
+                for (int i = 0; i < 8; i++) lines[l] |= (uint8_t)((r[(cx * 8 + i) / 4] == '#') << (7 - i));
+            }
+            play_glyph(col + cx, row + cy, lines, cy >= 2 ? 9 : 15);
+        }
+}
+static void __attribute__((noreturn)) stop(const char *l1, const char *l2, const char *l3, const char *note) {
+    play_black();
+    rocket(14, 2);
+    text(2, 7, "GALAGA", 11);
+    text(2, 10, l1, 15);
+    text(2, 12, l2, 14);
+    text(2, 13, l3, 14);
+    text(2, 21, "RESET: BACK TO THE MENU", 14);
+    cvf_note(note);
+    static arc_dac_t quiet;
+    arc_dac_init(&quiet);
+    uint8_t psg[10];
+    const int np = arc_dac_silence(&quiet, psg);
+    for (;;) send(arc_screen_plain_list(&play_screen, list, psg, np));
+}
+
+// ---- the controls ------------------------------------------------------------------------
+// porting.md's arcade keys: the stick or the d-pad; either fire button or
+// any face button; keypad * or # (a pad's minus) for a coin; keypad 1 (a
+// pad's plus) for one player, keypad 2 for two
+static void controls(play_in_t *in) {
+    uint8_t joy, fire, lines;
+    cvf_input(&joy, &fire, &lines);
+    const int key = cvin_decode_key(lines);
+    uint32_t dirs = 0, buttons = 0;
+    gamepad_t p;
+    if (cvusb_pad(0, &p)) {
+        dirs = cvusb_pad_dirs(&p);
+        buttons = p.buttons;
+    }
+    in->left = !(joy & 8) || (dirs & GP_LEFT);
+    in->right = !(joy & 2) || (dirs & GP_RIGHT);
+    in->fire = (fire & 3) != 3 || (buttons & (GP_SOUTH | GP_EAST | GP_WEST | GP_NORTH));
+    in->coin = key == CVIN_STAR || key == CVIN_HASH || (buttons & GP_MINUS);
+    in->start1 = key == 1 || (buttons & GP_PLUS);
+    in->start2 = key == 2;
+}
+
+int main(void) {
+    static const cvf_config_t cfg = {gbkernel_bin, GBKERNEL_BIN_LEN, handoff_bin, HANDOFF_BIN_LEN};
+    cvf_start(&cfg);
+    cvd_start();
+    cvusb_start();
+    cvf_note("GALAGA");
+    arc_screen_init(&play_screen);
+
+    if (!cvsd_card_in() || !cvsd_init() || fs_mount(&fs, cvsd_read) != FS_OK)
+        stop("NO CARD", "", "", "GALAGA: no card");
+    // a zip's directory and one packed ROM with the ROM after it, in the
+    // picture's scratch (the biggest ROM is 4 KB)
+    const uint32_t found =
+        arc_roms_load(&fs, "/GALAGA", "/GALAGA.ZIP", gg_roms, GG_NROMS, play_scratch, sizeof play_scratch, tick);
+    if (found != ARC_ROMS_ALL(GG_NROMS)) {
+        const char *first;
+        const int missing = arc_roms_missing(gg_roms, GG_NROMS, found, &first);
+        static char line[40], note[48];
+        snprintf(line, sizeof line, "%d OF %d MISSING: %s", missing, GG_NROMS, first);
+        for (char *c = line; *c; c++)
+            if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
+        snprintf(note, sizeof note, "GALAGA: %d missing, %s", missing, first);   // (32 characters at most)
+        stop("PUT MAME'S GALAGA.ZIP", "IN /GALAGA ON THE CARD", line, note);
+    }
+
+    play_start();
+    arc_late_t late;
+    arc_late_start(&late, cvf_frames(), cvf_waiting());
+    uint32_t t_note = time_us_32(), pics = 0, work_us = 0, lists = 0;
+    for (;;) {
+        play_in_t in;
+        controls(&in);
+        const uint32_t t0 = time_us_32();
+        const size_t n = play_list(list, &in);
+        work_us += time_us_32() - t0;
+        lists++;
+        send(n);
+        arc_late_published(&late);
+        cvf_task(time_us_32());
+        cvusb_task();
+        if (time_us_32() - t_note >= 1000000) {
+            static char note[48];
+            const uint32_t tenths = lists ? (work_us + lists * 50) / (lists * 100) : 0;
+            snprintf(note, sizeof note, "GALAGA %lu/s %lu late %lu.%lums", (unsigned long)(play_run.pictures - pics),
+                     (unsigned long)arc_late(&late, cvf_frames(), cvf_waiting()), (unsigned long)(tenths / 10),
+                     (unsigned long)(tenths % 10));
+            cvf_note(note);
+            pics = play_run.pictures;
+            work_us = 0;
+            lists = 0;
+            t_note += 1000000;
+        }
+    }
+}

@@ -1,0 +1,28 @@
+# galaga.desc -- Galaga (MAME's galaga) for tools/mame-compare: what MAME's
+# dump.lua and the board model on the Mac (test/gg/gg_host.c) write at each
+# VBLANK, and the inputs a script presses.
+system galaga
+magic GGFR
+frames 3600
+pixevery 60
+
+range "video RAM" :maincpu program 0x8000 0x87ff
+range "RAM 1" :maincpu program 0x8800 0x8bff
+range "RAM 2" :maincpu program 0x9000 0x93ff
+range "RAM 3" :maincpu program 0x9800 0x9bff
+regs "main CPU" :maincpu PC:2 SP:2 AF:2 BC:2 DE:2 HL:2 IX:2 IY:2
+regs "sub CPU" :sub PC:2 SP:2 AF:2 BC:2 DE:2 HL:2 IX:2 IY:2
+regs "sound CPU" :sub2 PC:2 SP:2 AF:2 BC:2 DE:2 HL:2 IX:2 IY:2
+regs "51XX" :51xx:mcu PC:1 PA:1 A:1 X:1 Y:1 PIO:1 TH:1 TL:1
+regs "54XX" :54xx:mcu PC:1 PA:1 A:1 X:1 Y:1 PIO:1 TH:1 TL:1
+
+# the script's names: coin (10 coin 1), start (04 start 1, 08 start 2),
+# fire (01), stick (02 right, 08 left)
+input coin :IN1 0x10
+input start :IN1 0x04 0x08
+input fire :IN1 0x01
+input stick :IN0 0x02 0x08
+
+# the WSG's registers (the sound CPU writes them), and the 06XX
+tap wsg :sub2 program 0x6800 0x681f
+tap n06 :maincpu program 0x7000 0x7100
