@@ -28,7 +28,7 @@ The play area is scaled to 3/4. The scores, HIGH SCORE, CREDIT and the ships in 
 - TinyUSB, by Ha Thach and contributors, MIT: <https://github.com/hathach/tinyusb>
 - Raspberry Pi Pico SDK, BSD 3-Clause: <https://github.com/raspberrypi/pico-sdk>
 
-Galaga is a trademark of its owner. This plugin has no part of the game in it: it runs the ROMs you put on the card.
+Galaga is a trademark of its owner. This plugin isn't made or approved by them. It has no part of the game in it, and runs the ROMs you put on the card.
 
 ## Building
 
