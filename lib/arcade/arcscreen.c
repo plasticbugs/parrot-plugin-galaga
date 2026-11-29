@@ -82,7 +82,7 @@ void arc_screen_init(arc_screen_t *s) {
 
 // 8 pixels as a pattern byte and a colour byte, the colour byte kept as
 // the console has it where it will do
-ARC_HOT void arc_screen_span(arc_screen_t *s, unsigned a, const uint8_t *c) {
+ARC_HOT void arc_screen_span(arc_screen_t *s, unsigned a, const uint8_t c[8]) {
     const uint8_t vc = s->vram_col[a], vp = s->vram_pat[a];
     const uint8_t c0 = c[0];
     if (c[1] == c0 && c[2] == c0 && c[3] == c0 && c[4] == c0 && c[5] == c0 && c[6] == c0 && c[7] == c0) {

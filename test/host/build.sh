@@ -59,6 +59,11 @@ done
 # the USB features, as -DCVUSB_PADS=1 ...: read by plugin.cmake, as the
 # simulator reads them
 features=$(cmake -DPLUGIN_DIR="$dir" -P "$kit/test/host/plugin.cmake")
+# and the kit's lib/ files and include folders its CMakeLists.txt gives the
+# plugin, as the device build has them (the simulator takes the same)
+parts=$(cmake -DPLUGIN_DIR="$dir" -DPLUGIN_PARTS=1 -P "$kit/test/host/plugin.cmake")
+for f in $(printf '%s\n' "$parts" | sed -n 's/^src //p'); do srcs="$srcs$(files_of "$f")$nl"; done
+for d in $(printf '%s\n' "$parts" | sed -n 's/^inc //p'); do extra="$extra -I$d"; done
 [ -z "$features" ] || features=" $features"
 flags="-std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-missing-field-initializers
   -I$kit/test/host/include -I$dir$extra -I$kit/lib -I$sdk/sdk -I$sdk/midihello$features"
@@ -68,12 +73,26 @@ flags="-std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-missing-f
 list=$( { for c in "$dir"/*.c; do [ -e "$c" ] && printf '%s\n' "$c"; done; printf '%s' "$srcs"; } | awk 'NF && !seen[$0]++')
 vendor=$(printf '%s' "$vendor" | awk 'NF && !seen[$0]++')
 n=0
+# GCC's warnings as well, the ones Linux's builds give (GitHub's runners
+# build with GCC): with a GCC here that isn't the compiler already (HOST_GCC,
+# else gcc-16 to gcc-11 or a gcc that is GCC, as Homebrew's gcc@13 is), each
+# of the plugin's own files is compiled by it again, to assembly only, with
+# the same flags. Its warnings fail the run, as cc's do. HOST_GCC=none: not
+gcc_pass=
+is_gcc() { "$1" --version 2>/dev/null | head -1 | grep -qv -i clang && "$1" -dM -E - </dev/null 2>/dev/null | grep -q '__GNUC__' && ! "$1" -dM -E - </dev/null 2>/dev/null | grep -q '__clang__'; }
+if [ "$HOST_GCC" != none ] && ! is_gcc cc; then
+    for g in ${HOST_GCC:-gcc-16 gcc-15 gcc-14 gcc-13 gcc-12 gcc-11 gcc}; do
+        if command -v "$g" >/dev/null 2>&1 && is_gcc "$g"; then gcc_pass=$g; break; fi
+    done
+fi
 build() {       # build FILE [more flags]: one of the plugin's files
     case "$1" in *.c) ;; *) echo "test/host/build.sh: $1: C only here (the simulator builds C++ too)" >&2; exit 2 ;; esac
     c=$1; shift
     n=$((n + 1))
     # shellcheck disable=SC2086
     cc $flags "$@" -Dmain=plugin_main -c "$c" -o "$obj/plugin$n.o"
+    # shellcheck disable=SC2086
+    [ -z "$gcc_pass" ] || [ "$1" = -w ] || "$gcc_pass" $flags "$@" -Dmain=plugin_main -S "$c" -o "$obj/gcc$n.s"
 }
 IFS=$nl
 for c in $list; do

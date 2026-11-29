@@ -29,6 +29,24 @@ write the top part for the person holding the controller:
 After that, add whatever else you like, such as build steps, history or
 thanks. The cart shows that part too, further down.
 
+## Games and other trademarks
+
+If your plugin plays a game or runs a system that belongs to someone
+else, say that it's a trademark and that you didn't make it, in these
+words:
+
+> Galaga is a trademark of its owner. This plugin isn't made or approved
+> by them.
+
+With two names: "Star Wars and The Empire Strikes Back are trademarks of
+their owners." Don't name a company as the owner, since owners change
+and a wrong name is a claim you can't back up. Put the line near the
+credits, in `README.md` and `CART-README.md` alike, and in
+`THIRD-PARTY.md` if that mentions the game. Credits for code, fonts and
+cores stay as they are ("MAME's Galaga driver, by ..."): those are
+licenses, not ownership. `scripts/check-release.py` flags "is Namco's"
+and "a trademark of Namco".
+
 This repository's `README.md` follows that pattern, and each example has
 a short README too.
 

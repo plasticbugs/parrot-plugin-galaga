@@ -139,7 +139,10 @@ uint64_t sched_total_cycles(int d);       // total_cycles(): since its reset, ea
 void sched_suspend(int d, uint32_t reason, bool eat);   // suspend: eat, the cycles count as run while it's out
 void sched_resume(int d, uint32_t reason);
 bool sched_suspended(int d, uint32_t reason);
-void sched_yield(int d);                  // yield: out until the next timeslice
+// (sched_yield_cpu, not sched_yield: a program that defines sched_yield takes
+// the C library's place, and on Linux the sanitizers' runtime then calls
+// this one, with no CPU number, and crashes)
+void sched_yield_cpu(int d);              // yield: out until the next timeslice
 void sched_add_quantum(sched_time_t quantum, sched_time_t duration);   // add_quantum (boost_interleave)
 void sched_perfect_quantum(sched_time_t duration);                      // perfect_quantum: add_quantum(0, duration)
 

@@ -20,6 +20,10 @@ plugins site, and we never build anything from them.
       (MIT) if it uses USB.
 - [ ] The README links to your source code. For GPL or LGPL code, link
       to the exact version you released (the tag).
+- [ ] A game or system that's someone else's has its trademark line, in
+      the README and in `CART-README.md` if you have one: "Galaga is a
+      trademark of its owner. This plugin isn't made or approved by
+      them." No company named as the owner (`docs/readme-spec.md`).
 - [ ] `LICENSE` is your plugin's license. The template's is MIT, and
       yours can be anything (`docs/plugin-rules.md`, "Sharing a
       plugin"). If you change it, keep `THIRD-PARTY.md` and the MIT text
@@ -32,6 +36,11 @@ plugins site, and we never build anything from them.
       `python3 tools/png256.py check screenshots/*.png`
 - [ ] It builds from a clean checkout, and `test/run.sh` passes if you
       use it.
+- [ ] The Build workflow on GitHub is green for the commit you tag. Its
+      Linux runs use GCC, which warns about things macOS's clang doesn't,
+      and its card tests and LeakSanitizer only run there.
+      `test/host/build.sh` uses a GCC too when it finds one (`brew install
+      gcc@13`), and `check-release.py` looks up the commit's Build run.
 - [ ] It has run on a real console from the card. Start it from Apps
       on Home if it starts on its own, and by opening a file if it opens
       any. Press RESET to go back to the menu and check its note. Start

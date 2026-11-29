@@ -6,7 +6,9 @@ Run it in the plugin's folder (a copy of the starter kit). It reads
 CMakeLists.txt's cvcart_plugin() line, README.md, the license files, the
 screenshots, the icons and the git tags, and looks through the files for
 games, ROMs and BIOS images, which must never be in a plugin's repository.
-It also checks the timing: a frame plugin's lists served by the two-sample
+It checks that the tests the workflows run are test/run.sh's, that a
+trademark line names no owner, and asks GitHub (with gh; --no-github not
+to) whether this commit's Build run is green. It also checks the timing: a frame plugin's lists served by the two-sample
 bus loop, and no change to the 150 MHz clock that loop is timed for. For
 the loop it reads the kit's own copy (cmake/parrotcart.cmake and sdk/),
 since an older kit's parrotcart_frames() had the one-sample loop, and the
@@ -22,6 +24,7 @@ Each line is "ok", "warn" (worth fixing) or "FAIL" (fix it before the
 release). It exits 1 if anything failed. Python 3.8 or newer, standard
 library only."""
 import argparse
+import json
 import os
 import re
 import struct
@@ -249,6 +252,111 @@ def check_cart_readme(root, f):
                 warn(f"{name} comes to {len(out.stdout)} bytes on the cart, over 16,384, so the cart cuts it")
         except (OSError, subprocess.SubprocessError):
             pass
+
+
+# ---- trademarks (docs/readme-spec.md, "Games and other trademarks") --------------------
+# the words "is a trademark of Namco", or "is Atari's": an owner named. The standard
+# line names none: "Galaga is a trademark of its owner. This plugin isn't made or
+# approved by them." (Credits for code, "MAME's driver", aren't ownership.)
+NAME_WORDS = r"[A-Z][\w&'-]*(?:\.(?=\w)[\w&'-]*)*(?:\s+[A-Z][\w&'-]*(?:\.(?=\w)[\w&'-]*)*)*"
+TM_NAMED = re.compile(r"\btrademarks?\s+of\s+(?!(?:its|their)\s+owners?\b)(?:the\s+)?(" + NAME_WORDS + ")")
+TM_POSSESSIVE = re.compile(r"\b(?:is|are|belongs?\s+to)\s+(?:the\s+)?(" + NAME_WORDS + r")['\u2019]s"
+                           r"(?=\s*(?:[.,;:)]|$)|\s+(?:game|games|trademark|trademarks|property)\b)")
+TM_LINE = re.compile(r"\b(?:is|are)\s+(?:a\s+|the\s+)?(?:registered\s+)?trademarks?\b", re.I)
+NOT_OWNERS = {"MAME", "TinyUSB", "Parrot Cart", "Pico", "Lua", "SDL"}
+TM_DISCLAIMER = re.compile(r"isn['\u2019]t\s+made\s+or\s+approved\s+by", re.I)
+
+
+def check_trademarks(root, f):
+    names = ["README.md", (f or {}).get("README", ""), "THIRD-PARTY.md", "RELEASE_NOTES.md"]
+    seen, bad, lines = set(), 0, 0
+    for name in names:
+        if not name or os.path.normpath(name) in seen:
+            continue
+        seen.add(os.path.normpath(name))
+        p = os.path.join(root, name)
+        if not os.path.exists(p):
+            continue
+        text = open(p, encoding="utf-8", errors="replace").read()
+        flat = re.sub(r"\s+", " ", text)
+        for m in list(TM_NAMED.finditer(flat)) + list(TM_POSSESSIVE.finditer(flat)):
+            if m.group(1) in NOT_OWNERS:
+                continue
+            bad += 1
+            fail(f"{name} names {m.group(1)} as an owner (\"{m.group(0)}\"): say \"... is a trademark of its "
+                 "owner. This plugin isn't made or approved by them.\" (docs/readme-spec.md)")
+        sentences = [re.sub(r"\s+", " ", s) for s in re.split(r"(?<=[.!?])\s+|\n\s*\n|\n(?=\s*[-*>#])", text)]
+        for i, s in enumerate(sentences):
+            if TM_LINE.search(s):
+                lines += 1
+                if not TM_DISCLAIMER.search(" ".join(sentences[i:i + 2])):
+                    warn(f"{name}: \"{s.strip()[:120]}\" isn't followed by \"This plugin isn't made or approved "
+                         "by them.\" (docs/readme-spec.md)")
+    if lines and not bad:
+        ok("the trademark lines name no owner")
+
+
+# ---- the Build workflow -----------------------------------------------------------------
+def wanted_names(path):
+    """the tests a test/run.sh or sim/test.sh has: its `if wanted NAME; then` lines"""
+    if not os.path.exists(path):
+        return None
+    return set(re.findall(r"^\s*if wanted (\S+); then", open(path, encoding="utf-8", errors="replace").read(), re.M))
+
+
+def check_workflow(root):
+    """the tests .github/workflows/ name must be test/run.sh's (it stops at an unknown one, and the
+    Build check is red), and the plugin's tests in sim/test.sh must be test/run.sh's too (a test the
+    template wrote that the plugin doesn't have fails there)"""
+    run = wanted_names(os.path.join(root, "test", "run.sh"))
+    if run is None:
+        return
+    wf = os.path.join(root, ".github", "workflows")
+    called = set()
+    for name in sorted(os.listdir(wf)) if os.path.isdir(wf) else []:
+        if name.endswith((".yml", ".yaml")):
+            for m in re.finditer(r"(?<![\w/])test/run\.sh((?:[ \t]+[A-Za-z0-9_.-]+)*)", open(os.path.join(wf, name)).read()):
+                called |= set(m.group(1).split())
+    missing = sorted(called - run)
+    if missing:
+        fail(f"the workflows run tests test/run.sh doesn't have: {' '.join(missing)} (it has: {' '.join(sorted(run))})")
+    elif called:
+        ok(f"the workflows' tests are all in test/run.sh ({' '.join(sorted(called))})")
+    sim = os.path.join(root, "sim", "test.sh")
+    if os.path.exists(sim):
+        text = open(sim, encoding="utf-8", errors="replace").read()
+        m = re.search(r"^# ---- the plugin in src/.*?$(.*?)^# ----", text, re.M | re.S)
+        if m:
+            theirs = set(re.findall(r"^\s*if wanted (\S+); then", m.group(1), re.M))
+            extra = sorted(theirs - run)
+            if extra:
+                fail(f"sim/test.sh tests the plugin as {' '.join(extra)}, which test/run.sh doesn't have: the "
+                     "template's tests, left over? Make sim/test.sh's plugin part match test/run.sh's")
+
+
+def check_build_run(root):
+    """the Build workflow's run for this commit on GitHub (with gh): tag only a green one"""
+    head = (git(root, "rev-parse", "HEAD") or "").strip()
+    if not head:
+        return
+    try:
+        r = subprocess.run(["gh", "run", "list", "--commit", head, "--workflow", "build.yml", "--limit", "1",
+                            "--json", "status,conclusion,url"], cwd=root, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        warn("couldn't ask GitHub about the Build run (no gh): check the commit's Build check is green before you tag")
+        return
+    if r.returncode != 0:
+        warn("couldn't ask GitHub about the Build run: push, and check the commit's Build check is green before you tag")
+        return
+    runs = json.loads(r.stdout or "[]")
+    if not runs:
+        warn(f"no Build run for {head[:7]} on GitHub yet: push it, and tag it once that run is green")
+    elif runs[0]["status"] != "completed":
+        warn(f"the Build run for {head[:7]} hasn't finished: tag it once it's green ({runs[0]['url']})")
+    elif runs[0]["conclusion"] == "success":
+        ok(f"the Build run for {head[:7]} is green")
+    else:
+        fail(f"the Build run for {head[:7]} is {runs[0]['conclusion']}: fix it before the release ({runs[0]['url']})")
 
 
 def check_license(root):
@@ -514,6 +622,8 @@ def main():
                                   "--cvp, or build/'s newest)")
     ap.add_argument("--owner", action="store_true",
                     help="a plugin the Parrot Cart makes: a parrotcart. ID passes (or PARROTCART_OWNER=1)")
+    ap.add_argument("--no-github", action="store_true",
+                    help="don't ask GitHub (with gh) whether this commit's Build run is green")
     a = ap.parse_args()
     owner = a.owner or os.environ.get("PARROTCART_OWNER", "") not in ("", "0")
     root = os.path.abspath(a.dir)
@@ -522,10 +632,14 @@ def main():
         check_tags(root, f["VERSION"])
     check_readme(root)
     check_cart_readme(root, f)
+    check_trademarks(root, f)
     check_license(root)
     check_screenshots(root)
     check_roms(root)
     check_timing(root, a.elf, a.cvp)
+    check_workflow(root)
+    if not a.no_github:
+        check_build_run(root)
     if a.cvp:
         check_cvp(a.cvp, f)
     for kind, msg in results:

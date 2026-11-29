@@ -12,6 +12,10 @@
 #      must be the model's, pixel for pixel
 # and for the card examples, on FAT16, FAT32 and exFAT images made by
 # tools/mkcard.sh (hdiutil on a Mac), macOS's own fsck and a mount afterwards.
+# On Linux, with dosfstools and mtools, the FAT16 and FAT32 cards in an MBR
+# (the ones tools/new-plugin.py's tests make) work too: fsck.fat checks
+# them and mtools reads the save. exFAT and GPT images need a Mac, and are
+# skipped elsewhere. NO_HDIUTIL=1 takes the Linux way on a Mac.
 #
 # Output in $TMPDIR/parrotcart-test (pictures: */screen.png).
 # NO_MAME=1 skips step 2. Step 2 needs mame, sjasmplus and the ColecoVision
@@ -142,12 +146,38 @@ card() (
 # another test's attach at the same moment)
 detach() { hdiutil detach -quiet "$1" 2>/dev/null || { sleep 1; hdiutil detach -quiet -force "$1"; }; }
 
+# without hdiutil (Linux): the first partition's byte offset in an MBR image
+part_offset() { python3 -I -c 'import struct,sys; d=open(sys.argv[1],"rb").read(512); print(struct.unpack_from("<I", d, 454)[0] * 512 if d[510:512] == b"\x55\xaa" else 0)' "$1"; }
+# (NO_HDIUTIL=1: the Linux way on a Mac too, with Homebrew's dosfstools
+# and mtools)
+have_hdiutil=0
+[ -n "${NO_HDIUTIL:-}" ] || ! command -v hdiutil >/dev/null 2>&1 || have_hdiutil=1
+# a card spec only a Mac can make (exFAT, or GPT): say so, and skip it
+mac_only() {
+    [ $have_hdiutil = 0 ] || return 1
+    case $1 in ExFAT:*|*:GPT*) echo "  (skipped on this computer: $1 needs a Mac's hdiutil)"; return 0 ;; esac
+    return 1
+}
+
 # macOS's opinion of an image the plugin wrote to: fsck (card_fsck NAME FS,
 # FS as hdiutil names it: "MS-DOS FAT32", ExFAT)
 card_fsck() { fsck_card "$@" || status=1; }
 fsck_card() (
     cname=$1; fs=$2
     img=$out/card-$cname.cdr
+    if [ $have_hdiutil = 0 ]; then
+        # (Linux: fsck.fat on a copy of the partition, as it takes no offset)
+        case $fs in ExFAT) echo "  FAIL: an exFAT card needs a Mac's hdiutil"; exit 1 ;; esac
+        command -v fsck.fat >/dev/null 2>&1 || { echo "  FAIL: no fsck.fat: install dosfstools (and mtools)"; exit 1; }
+        off=$(part_offset "$img")
+        dd if="$img" of="$out/fsck-$cname.part" bs=512 skip=$((off / 512)) 2>/dev/null
+        fsck_ok=1
+        fsck.fat -n "$out/fsck-$cname.part" >"$out/fsck-$cname.log" 2>&1 || { echo "  FAIL: fsck.fat"; fsck_ok=0; }
+        rm -f "$out/fsck-$cname.part"
+        [ $fsck_ok = 1 ] && [ $# = 2 ] && echo "  fsck.fat: clean"
+        [ $fsck_ok = 1 ]
+        exit
+    fi
     dev=$(hdiutil attach -nomount -readonly "$img" | awk '$1 ~ /s[0-9]+$/ {d = $1} END {print d}')
     whole=${dev%s*}
     fsck_ok=1
@@ -169,11 +199,19 @@ check_card() (
     img=$out/card-$cname.cdr
     mnt=$out/mnt-$cname
     mkdir -p "$mnt"
-    hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$img"
-    got=$(python3 -I -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); print(len(d), d[:len(sys.argv[2])].decode(), struct.unpack_from("<I", d, 8)[0])' "$mnt$save" "$magic" 2>&1) || true
-    detach "$mnt"
-    if [ "$got" = "512 $magic $runs" ]; then echo "  macOS: fsck clean, $save is 512 bytes, run $runs"
-    else echo "  FAIL: $save on the Mac: $got (wanted run $runs)"; ok=0; fi
+    if [ $have_hdiutil = 1 ]; then
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$img"
+        file=$mnt$save
+    else
+        # (Linux: mtools copies the save out, the partition at its byte offset)
+        file=$out/save-$cname.bin
+        rm -f "$file"
+        MTOOLS_SKIP_CHECK=1 mcopy -n -i "$img@@$(part_offset "$img")" "::$save" "$file" 2>/dev/null || true
+    fi
+    got=$(python3 -I -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); print(len(d), d[:len(sys.argv[2])].decode(), struct.unpack_from("<I", d, 8)[0])' "$file" "$magic" 2>&1) || true
+    [ $have_hdiutil = 0 ] || detach "$mnt"
+    if [ "$got" = "512 $magic $runs" ]; then echo "  $([ $have_hdiutil = 1 ] && echo macOS || echo fsck.fat): fsck clean, $save is 512 bytes, run $runs"
+    else echo "  FAIL: $save on the card: $got (wanted run $runs)"; ok=0; fi
     [ $ok = 1 ]
 )
 

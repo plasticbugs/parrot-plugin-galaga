@@ -253,6 +253,7 @@ static void test_tables(void) {
                         }
             CHECK(bad == 0, "3D %s norm %d: %d of %d entries differ from MAME's", ay ? "AY" : "YM", norm, bad, n);
         }
+    free(mame);                         // (LeakSanitizer, on Linux: macOS's ASan doesn't look for leaks)
 #if AY8910_SMALL_3D
     // the small form, against MAME's own table, for loads of every size
     // (with its own random numbers: the tests after see the same as before).

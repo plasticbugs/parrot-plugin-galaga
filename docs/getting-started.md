@@ -23,12 +23,14 @@ macOS, with [Homebrew](https://brew.sh):
 ```sh
 brew install cmake ninja sjasmplus picotool
 brew install --cask gcc-arm-embedded
+# for the tests, to see what GitHub's Linux runners will see (docs/testing.md)
+brew install gcc@13 dosfstools mtools
 ```
 
 Debian or Ubuntu:
 
 ```sh
-sudo apt install cmake ninja-build python3 build-essential \
+sudo apt install cmake ninja-build python3 build-essential dosfstools mtools \
     gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
 # sjasmplus isn't packaged: build it
 git clone --depth 1 -b v1.23.1.1 --recurse-submodules https://github.com/z00m128/sjasmplus

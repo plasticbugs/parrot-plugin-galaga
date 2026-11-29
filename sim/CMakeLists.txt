@@ -85,6 +85,15 @@ foreach(pattern IN LISTS PLUGIN_VENDOR)
   endif()
   list(APPEND vendor_sources ${more})
 endforeach()
+# the kit's lib/ files and the include folders the plugin's CMakeLists.txt
+# gives its target, so the simulator builds what the device build does
+# (test/host/plugin.cmake's plugin_parts; test/host/build.sh reads the same)
+include("${KIT}/test/host/plugin.cmake")
+plugin_parts("${PLUGIN_DIR}" "${KIT}" plugin_lib_sources plugin_cmake_includes)
+if(plugin_lib_sources OR plugin_cmake_includes)
+  message(STATUS "from its CMakeLists.txt: ${plugin_lib_sources} ${plugin_cmake_includes}")
+endif()
+list(APPEND found_sources ${plugin_lib_sources})
 list(APPEND found_sources ${vendor_sources})
 list(REMOVE_DUPLICATES found_sources)
 set(plugin_sources "")
@@ -109,7 +118,6 @@ endif()
 # or the one above src/), read as test/host/build.sh reads them: the ID and
 # name are the defaults for --id and --name; each feature cvcart_features()
 # turns on is a CVUSB_* switch, for the plugin and the models alike
-include("${KIT}/test/host/plugin.cmake")
 plugin_read("${PLUGIN_DIR}" plugin_features plugin_id name)
 foreach(cm "${PLUGIN_DIR}/CMakeLists.txt" "${PLUGIN_DIR}/../CMakeLists.txt")
   if(EXISTS "${cm}")                  # (changed: read again at the next build)
@@ -138,7 +146,7 @@ endif()
 set(includes
   "${KIT}/test/host/include"          # the models' stand-ins for the pico-sdk (first: cvpsram.h too)
   "${CMAKE_CURRENT_LIST_DIR}/include" # and the simulator's
-  "${PLUGIN_DIR}" ${PLUGIN_INCLUDES}
+  "${PLUGIN_DIR}" ${PLUGIN_INCLUDES} ${plugin_cmake_includes}
   "${KIT}/lib" "${SDK}/sdk" "${SDK}/midihello" "${SDK}/sdplayer")
 
 if(MSVC)

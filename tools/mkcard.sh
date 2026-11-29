@@ -13,6 +13,7 @@
 #   Linux   mkfs.fat and mcopy (the dosfstools and mtools packages), FAT16
 #           and FAT32 in an MBR only. exFAT needs macOS; the simulator reads
 #           a folder as the card on any system (sim/run.sh --card FOLDER).
+#           NO_HDIUTIL=1 takes this way on a Mac too, to try it there.
 set -e
 src=${1:?usage: tools/mkcard.sh FOLDER IMAGE [fat16|fat32|exfat] [mbr|gpt] [SIZE_MB]}
 img=${2:?usage: tools/mkcard.sh FOLDER IMAGE [fat16|fat32|exfat] [mbr|gpt] [SIZE_MB]}
@@ -24,7 +25,7 @@ case $fs in fat16|fat32|exfat) ;; *) echo "mkcard.sh: fat16, fat32 or exfat, not
 case $layout in mbr|gpt) ;; *) echo "mkcard.sh: mbr or gpt, not $layout" >&2; exit 2 ;; esac
 rm -f "$img"
 
-if command -v hdiutil >/dev/null 2>&1; then
+if [ -z "${NO_HDIUTIL:-}" ] && command -v hdiutil >/dev/null 2>&1; then
     case $fs in fat16) hfs="MS-DOS FAT16" ;; fat32) hfs="MS-DOS FAT32" ;; exfat) hfs=ExFAT ;; esac
     case $layout in mbr) hl=MBRSPUD ;; gpt) hl=GPTSPUD ;; esac
     tmp=$img.mkcard

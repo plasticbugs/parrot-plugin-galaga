@@ -306,7 +306,7 @@ class Plugin:
         return names
 
     def ci_tests(self):
-        return [t for t in self.tests() if not t.endswith(("-card", "-open"))]   # (the card's tests need a Mac's hdiutil)
+        return self.tests()     # (the card's tests make FAT32 MBR images, which Linux makes too: dosfstools, mtools)
 
 
 def c_str(s):

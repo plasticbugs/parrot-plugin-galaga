@@ -20,7 +20,7 @@ it against models of everything on the cart (`test/host/host.c`):
 |---|---|---|
 | the screen kernel | runs each list a frame after it's sent, sends HELLO and ACK reports, and reports the controller from a script | a malformed list, a list sent too early, three colors in an 8-pixel run, and a screen where the SDK and the console don't match |
 | the frame kernel | runs one list each TV frame and adds up its time from the kernel's costs | a list that runs past its frame or its vertical blank, and bad commands |
-| the card | a disk image, read through the SDK's file system (FAT16, FAT32, exFAT) | wrong reads and saves that get lost. Afterward, macOS's `fsck` checks the image |
+| the card | a disk image, read through the SDK's file system (FAT16, FAT32, exFAT) | wrong reads and saves that get lost. Afterward, `fsck` checks the image (macOS's, or `fsck.fat` on Linux) |
 | the menu | a launch block for a file on the image | a plugin that can't open its file |
 | USB | a pad, keyboard, mouse or listening computer, from the script | how the plugin handles them (USB itself isn't tested) |
 | the PSRAM | 8 MB of ordinary memory | the plugin's arithmetic |
@@ -104,15 +104,48 @@ SDK after it. The console reads its controllers once a TV frame, so a
 USB and MIDI events (`keydown=`, `mouse=`, `midiin=` ...) arrive between
 frames, so a test can time MIDI to the millisecond.
 
-The card tests need macOS, for its `fsck` and for mounting the image
-afterwards, and the rest also run on Linux. `tools/mkcard.sh FOLDER
-IMAGE [fat16|fat32|exfat] [mbr|gpt]` makes a card image from a folder,
-for `PC_CARD=IMAGE`. On a Mac it uses `hdiutil` and always names the
-volume, since `hdiutil` fails with "Operation not permitted" when it names
-it after a folder whose name is longer than 11 characters. On Linux it
-uses `mkfs.fat` and `mcopy` (the dosfstools and mtools packages) and
-makes FAT16 or FAT32 in an MBR. The simulator takes a folder as the card
-on any system.
+`tools/mkcard.sh FOLDER IMAGE [fat16|fat32|exfat] [mbr|gpt]` makes a
+card image from a folder, for `PC_CARD=IMAGE`. On a Mac it uses `hdiutil`
+and always names the volume, since `hdiutil` fails with "Operation not
+permitted" when it names it after a folder whose name is longer than 11
+characters. On Linux it uses `mkfs.fat` and `mcopy` (the dosfstools and
+mtools packages) and makes FAT16 or FAT32 in an MBR. The checks of the
+card afterwards work the same way: on a Mac, macOS's `fsck` and a mount;
+on Linux, `fsck.fat` and `mcopy`. So the card tests `tools/new-plugin.py`
+writes (FAT32, MBR) run on Linux too, and GitHub's runners run them. A
+test of an exFAT or GPT card says it's skipped there. `NO_HDIUTIL=1`
+takes the Linux way on a Mac (`brew install dosfstools mtools`). The
+simulator takes a folder as the card on any system.
+
+### What Linux finds that a Mac doesn't
+
+The Build workflow runs the same tests on GitHub's Ubuntu runners, and
+they find things macOS doesn't:
+
+- **GCC's warnings.** Linux builds the models with GCC, which warns
+  about things Apple's clang lets by, such as a `snprintf` that might cut
+  its text short (`-Wformat-truncation`) or an array parameter declared
+  two ways (`-Warray-parameter`). `test/host/build.sh` compiles each of
+  the plugin's own files with a GCC too, to assembly only, when it finds
+  one (`brew install gcc@13`), and its warnings fail the run as clang's
+  do. `HOST_GCC=gcc-14` picks one, and `HOST_GCC=none` turns it off.
+- **Leaks.** LeakSanitizer only runs on Linux, so memory a test
+  allocates and never frees fails there.
+- **Names the C library has.** A plugin's own function named like one
+  of the C library's (`sched_yield`, `index`, `random`) takes its place
+  for the whole program, and on Linux the sanitizers' runtime then calls
+  the plugin's. Give your functions names of their own.
+
+A run that never ends (a plugin stuck waiting for the console) stops
+after 600 seconds of your computer's time, with a FAIL. `PC_WALL=SECONDS`
+changes that, and `PC_WALL=0` lets it run. Its own `PC_END` is the
+model's time, not your computer's.
+
+A plugin whose `CMakeLists.txt` adds the kit's `lib/` files to its
+sources (`${PARROTCART_DIR}/lib/arcade/arcscreen.c`), or include folders,
+gets the same in the models and the simulator: `test/host/build.sh` and
+`sim/run.sh` read them from the plugin's `cvcart_plugin()` target
+(`test/host/plugin.cmake`), so a test doesn't need `--src` for them.
 
 To play your plugin instead of scripting it, use the simulator. It runs
 the same models in a window, with sound, the keyboard, mouse and game

@@ -136,7 +136,7 @@ void sched_resume(int d, uint32_t reason) {
 
 bool sched_suspended(int d, uint32_t reason) { return (s_ex[d].nextsuspend & reason) != 0; }
 
-void sched_yield(int d) { sched_suspend(d, SCHED_SUSPEND_TIMESLICE, false); }
+void sched_yield_cpu(int d) { sched_suspend(d, SCHED_SUSPEND_TIMESLICE, false); }
 
 // machine().time(): the timer's time in a callback, the running device's while it runs, else the base
 static bool s_in_cb;

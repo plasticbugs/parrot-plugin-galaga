@@ -115,7 +115,7 @@ What's in `sched.h`:
 - Running: `sched_timeslice`, `sched_run_to(tick, hz)`, `sched_now`
   (`machine().time()`), `sched_base`, `sched_local_time`,
   `sched_total_cycles`, `sched_executing`, `sched_abort`,
-  `sched_suspend` / `sched_resume` / `sched_suspended` / `sched_yield`,
+  `sched_suspend` / `sched_resume` / `sched_suspended` / `sched_yield_cpu`,
   and `sched_add_quantum` / `sched_perfect_quantum`.
 - Timers: `sched_timer_alloc(cb)`, `sched_timer_adjust(t, delay, param,
   period)`, `sched_timer_adjust_at`, `sched_timer_enable`, and the

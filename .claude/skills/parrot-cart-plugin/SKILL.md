@@ -338,10 +338,13 @@ them, so don't go looking for them when the kit already shows the way.
 
 Run `scripts/check-release.py` from this skill's folder in the plugin's
 folder (add `--cvp build/NAME.CVP` after a build). It checks the ID, the
-version against the last tag, the README's credits and source link, the
-screenshots, the license files and the timing (the frame lists' bus loop
-and the clock), and looks for ROMs or game data that must not be in the
-repository. For the bus loop it reads the plugin's copy of the kit and the
+version against the last tag, the README's credits, source link and
+trademark lines, the screenshots, the license files, the timing (the
+frame lists' bus loop and the clock), that the tests the Build workflow
+names are in `test/run.sh`, and the commit's Build run on GitHub (with
+`gh`), and looks for ROMs or game data that must not be in the
+repository. Tag only a commit whose Build run is green: its Linux runs
+use GCC, which warns where macOS's clang doesn't, and find leaks. For the bus loop it reads the plugin's copy of the kit and the
 built ELF (`cvf_serve2` must be in it), since an older kit's
 `parrotcart_frames()` had the one-sample loop. A `parrotcart.` ID is a
 warning: that prefix is for the plugins the Parrot Cart makes. For one
@@ -358,7 +361,12 @@ Never add it for anyone else's plugin. Fix what it reports, then:
 2. **README**: what it is, its controls as a list, what to put on the
    card, credits (with license and source link for each), its license
    and a link to its source. Preview what the cart shows with
-   `python3 sdk/firmware/revc/sdk/cvreadme.py README.md`.
+   `python3 sdk/firmware/revc/sdk/cvreadme.py README.md`. A game or
+   system that's someone else's gets this line, and no company named as
+   its owner: "Galaga is a trademark of its owner. This plugin isn't
+   made or approved by them." (`docs/readme-spec.md`, "Games and other
+   trademarks"; check-release.py flags "is Namco's" and "a trademark of
+   Namco"). Code credits stay as they are.
 3. **Release notes** in `RELEASE_NOTES.md`: what changed, and whether it
    needs newer cart firmware.
 4. **Tag and release**: the tag is `v` plus `VERSION` from

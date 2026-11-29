@@ -31,6 +31,11 @@
 // PC_OUT/sound.bin, which mame-replay.sh plays when it records a WAV and
 // tools/listlevel.py measures (tools/loudness.sh does both).
 //
+// A run also has a limit on this computer's clock: PC_WALL seconds (600 if
+// not set, 0 for none). Past it the run fails and stops, so a plugin stuck
+// in a loop, or a sanitizer stuck on its way out, can't hold a test run
+// or a CI job for hours.
+//
 // PC_SCRIPT is "MS:WHAT=VALUE ..." in time order, the words apart by spaces
 // or new lines (so a script file can be given as it is: "$(cat FILE)"):
 //   joy=up+fire        the stick and fire buttons held (up down left right fire fire2); joy= lets go
@@ -85,6 +90,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <unistd.h>
 #include <zlib.h>
 
@@ -1234,8 +1240,27 @@ static void console_step(void) {
     if (now_us >= end_us) finish();
 }
 
+#ifdef SIGALRM
+// PC_WALL: the run's time on this computer is up (async-signal-safe: write and _exit only).
+// (Windows has no SIGALRM: there the simulator's runs have no such limit.)
+static void wall_up(int sig) {
+    (void)sig;
+    static const char msg[] = "FAIL: the run took longer than PC_WALL seconds of this computer's time, and was stopped\n";
+    if (write(1, msg, sizeof msg - 1) < 0) {}
+    _exit(3);
+}
+#endif
+
 int main(void) {
     char path[1024];
+#ifdef SIGALRM
+    const char *wall = getenv("PC_WALL");
+    const unsigned wall_s = wall ? (unsigned)atoi(wall) : 600;
+    if (wall_s) {
+        signal(SIGALRM, wall_up);
+        alarm(wall_s);
+    }
+#endif
     if (getenv("PC_OUT")) out_dir = getenv("PC_OUT");
     if (getenv("PC_END")) end_us = (uint32_t)atoi(getenv("PC_END")) * 1000u;
     snprintf(path, sizeof path, "%s/log.txt", out_dir);
