@@ -1,6 +1,6 @@
 -- test/heal.lua: test/heal.sh's MAME script. It is the cart behind MAME's
 -- ColecoVision, as the kit's tools/mame/replay.lua is for the frame kernel
--- (a list at $C000 for each read of $FFF0 | seq), with two of the console's
+-- (a list at $9000, $C000 in older kernels, for each read of $FFF0 | seq), with two of the console's
 -- troubles added:
 --
 --   HEAL_RERUN=a,b,k  from list a to list b, each k-th frame start gets
@@ -38,6 +38,23 @@ local hit_at = tonumber(os.getenv("HEAL_HIT") or "") or -1
 
 local cpu = manager.machine.devices[":maincpu"]
 local prog, iosp = cpu.spaces["program"], cpu.spaces["io"]
+-- where the frame kernel takes its list: LD HL,LIST after the frame start's
+-- seq select (OR $F0, LD L,A, LD A,(HL)); $9000 now, $C000 in older kernels
+local function frames_list_at()
+  for a = 0x8000, 0x8400 do
+    if prog:read_u8(a) == 0xF6 and prog:read_u8(a + 1) == 0xF0 and prog:read_u8(a + 2) == 0x6F
+       and prog:read_u8(a + 3) == 0x7E and prog:read_u8(a + 4) == 0x21 then
+      return prog:read_u8(a + 5) | prog:read_u8(a + 6) << 8
+    end
+  end
+  return 0xC000
+end
+-- the cart's reads: the selects ($FF80+) and the list (4K at $9000, or $C000-$FF7F)
+local function install_cart(name, fn)
+  local at = frames_list_at()
+  if at == 0xC000 then return { prog:install_read_tap(0xC000, 0xFFFF, name, fn) }, at end
+  return { prog:install_read_tap(0xFF80, 0xFFFF, name, fn), prog:install_read_tap(at, at + 0x0FFF, name .. "_list", fn) }, at
+end
 local regs, latch, first = {}, 0, 0
 for r = 0, 7 do regs[r] = 0 end
 local at, starts, reruns = 0, 0, 0
@@ -94,7 +111,8 @@ local function hit()
   vdp_write(0x3400, { 0x5F })
 end
 
-heal_cart = prog:install_read_tap(0xC000, 0xFFFF, "heal_cart", function(offset, d, mask)
+local LIST_AT
+local function heal_read(offset, d, mask)
   if offset >= 0xFFF0 then        -- a frame starts: its list
     starts = starts + 1
     if at > 0 and at >= ra and at <= rb and starts % rk == 0 then
@@ -112,5 +130,6 @@ heal_cart = prog:install_read_tap(0xC000, 0xFFFF, "heal_cart", function(offset, 
   elseif offset >= 0xFF80 then
     return 0xFF                   -- the controllers' reports
   end
-  return bytes:byte(offset - 0xC000 + 1) or 0
-end)
+  return bytes:byte(offset - LIST_AT + 1) or 0
+end
+heal_cart, LIST_AT = install_cart("heal_cart", heal_read)
