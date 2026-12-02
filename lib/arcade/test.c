@@ -14,6 +14,15 @@
 #include "arcade/arcrun.h"
 #include "arcade/arcscreen.h"
 
+// cvsd.h's cvsd_need(), which arc_roms_need() calls: on the cart it's the
+// SDK's cvneed.c, reading the menu's block in the cart's RAM. Here there's
+// no block, as from a menu before firmware 1.11.
+const char *cvsd_need(int k, fs_file_t *f) {
+    (void)k;
+    (void)f;
+    return NULL;
+}
+
 static int fails;
 #define CHECK(c, ...)                                   \
     do {                                                \
