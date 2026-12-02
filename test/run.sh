@@ -246,6 +246,34 @@ b2b_fails() {
 # models have none unless PC_CARD names an image) it says so and waits for
 # RESET; with an image holding /ARCADE/galaga.zip it plays (docs/testing.md).
 GG_OPTS="--src ../lib/arcade/arc*.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c"
+
+# a file's bytes on a card image, in hex, or "none" (card_bytes IMAGE /PATH)
+card_bytes() (
+    img=$1; path=$2
+    if [ $have_hdiutil = 1 ]; then
+        mnt=$out/mnt-bytes; mkdir -p "$mnt"
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$img"
+        if [ -f "$mnt$path" ]; then od -An -tx1 -v "$mnt$path" | tr -d ' \n'; else printf none; fi
+        detach "$mnt"
+    else
+        f=$out/card-bytes.bin; : > "$f"
+        MTOOLS_SKIP_CHECK=1 mcopy -n -o -i "$img@@$(part_offset "$img")" "::$path" "$f" 2>/dev/null || true
+        if [ -s "$f" ]; then od -An -tx1 -v "$f" | tr -d ' \n'; else printf none; fi
+    fi
+)
+# the same piece of two pictures, each pixel as the nearest of the console's
+# colours: "same" or "different" (crop_same A.png B.png X Y W H)
+crop_same() {
+    python3 -I - "$kit/tools" "$@" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import png256
+a, b = (png256.read(p)[2] for p in sys.argv[2:4])
+x, y, w, h = map(int, sys.argv[4:8])
+same = all(png256.nearest(a[j][i]) == png256.nearest(b[j][i]) for j in range(y, y + h) for i in range(x, x + w))
+print("same" if same else "different")
+PY
+}
 if wanted galaga; then
     # shellcheck disable=SC2086
     PC_END=3000 PC_SCRIPT="500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy=" \
@@ -293,6 +321,62 @@ if wanted galaga-need; then
     # shellcheck disable=SC2086
     PC_CARD=$out/card-need.cdr PC_NEED0=/MAME/roms/galaga.zip PC_END=3000 \
         run galaga-need "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s'
+  fi
+fi
+# With GALAGA_ZIP: the settings page (keypad 3, lib/dips). The page opens
+# 1 s in, during the power-on test; Lives goes from 3 to 5 (Bonus Life's
+# labels follow, MAME's condition), 3 closes it: galaga.dip is made next to
+# the set, the board starts again, and a game has 4 ships in reserve. Then
+# the page again in play, shut with fire and nothing changed: the game
+# carries on, 0 late. Then the same card again with the page left shut: 5
+# lives from the file. A card whose page is never opened gets no file and
+# 2 ships in reserve. And a card with galaga.dip made by the menu (16 zero
+# bytes, firmware 1.14): the page's change is written into it.
+if wanted galaga-dips; then
+  if [ -z "${GALAGA_ZIP:-}" ]; then echo "galaga-dips: no GALAGA_ZIP, left out"; else
+    rm -rf "$out/tree-dips"; mkdir -p "$out/tree-dips/ARCADE" "$out/tree-dips/PLUGINS/ARCADE"
+    cp "$GALAGA_ZIP" "$out/tree-dips/ARCADE/galaga.zip"
+    "$kit/tools/mkcard.sh" "$out/tree-dips" "$out/card-galaga-dips.cdr" fat32 mbr >/dev/null
+    cp "$out/card-galaga-dips.cdr" "$out/card-galaga-dips0.cdr"
+    head -c 16 /dev/zero > "$out/tree-dips/ARCADE/galaga.dip"
+    "$kit/tools/mkcard.sh" "$out/tree-dips" "$out/card-galaga-made.cdr" fat32 mbr >/dev/null
+    page="1000:key=3 1100:key= 1500:joy=down 1600:joy= 1700:joy=down 1800:joy= 1900:joy=down 2000:joy=
+          2200:joy=right 2300:joy= 2400:joy=right 2500:joy= 2700:snap=page 2900:key=3 3000:key="
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-galaga-dips.cdr PC_NEED0=/ARCADE/galaga.zip PC_END=36000 \
+        PC_SCRIPT="$page 22900:key=* 23050:key= 24900:key=1 25050:key= 31400:snap=lives
+                   32000:key=3 32100:key= 32500:snap=again 33000:joy=fire 33100:joy= 35500:snap=back" \
+        run galaga-dips "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0L [0-9.]+ms p0 s0 h0"'
+    got=$(card_bytes "$out/card-galaga-dips.cdr" /ARCADE/galaga.dip)
+    case $got in 444950530102f7d7000000000000*) echo "  card: galaga.dip made: $got (lives 5)" ;;
+    *) echo "  FAIL: galaga.dip is $got"; status=1 ;; esac
+    card_fsck galaga-dips "MS-DOS FAT32"
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-galaga-dips.cdr PC_NEED0=/ARCADE/galaga.zip PC_END=29000 \
+        PC_SCRIPT="20000:key=* 20150:key= 22000:key=1 22150:key= 28500:snap=lives" \
+        run galaga-dips-kept "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0L [0-9.]+ms p0 s0 h0"'
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-galaga-dips0.cdr PC_NEED0=/ARCADE/galaga.zip PC_END=29000 \
+        PC_SCRIPT="20000:key=* 20150:key= 22000:key=1 22150:key= 28500:snap=lives" \
+        run galaga-dips-shut "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0L [0-9.]+ms p0 s0 h0"'
+    got=$(card_bytes "$out/card-galaga-dips0.cdr" /ARCADE/galaga.dip)
+    [ "$got" = none ] && echo "  card: no galaga.dip where the page was never opened" ||
+        { echo "  FAIL: galaga.dip made with the page never opened: $got"; status=1; }
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-galaga-made.cdr PC_NEED0=/ARCADE/galaga.zip PC_END=4000 PC_SCRIPT="$page" \
+        run galaga-dips-made "$kit/src" $GG_OPTS 'note "GALAGA'
+    got=$(card_bytes "$out/card-galaga-made.cdr" /ARCADE/galaga.dip)
+    case $got in 444950530102f7d7000000000000*) echo "  card: the menu's galaga.dip written: $got" ;;
+    *) echo "  FAIL: the menu's galaga.dip is $got"; status=1 ;; esac
+    card_fsck galaga-made "MS-DOS FAT32"
+    # the ships in reserve, bottom left
+    p=$out/galaga-dips/lives.png k=$out/galaga-dips-kept/lives.png d=$out/galaga-dips-shut/lives.png
+    if [ "$(crop_same "$p" "$k" 0 160 48 32)" = same ] && [ "$(crop_same "$p" "$d" 0 160 48 32)" = different ]; then
+        echo "  pictures: the ships in reserve the same with the page's 5 lives and from the file; another with 3"
+    else
+        echo "  FAIL: the ships in reserve: from the file $(crop_same "$p" "$k" 0 160 48 32), with 3 lives $(crop_same "$p" "$d" 0 160 48 32)"
+        status=1
+    fi
   fi
 fi
 # galaga-play's lists on MAME's ColecoVision, a second time with what a

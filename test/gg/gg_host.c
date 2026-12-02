@@ -4,13 +4,15 @@
 // so compare.py can put the two side by side. Not for the cart.
 //
 //   gg_host ROMS.ZIP OUT [-frames N] [-pixevery K] [-script FILE] [-prev 0|1]
-//           [-s16 FILE] [-mame48 FILE] [-bot FILE] [-trace CPU FROM TO FILE]
+//           [-s16 FILE] [-mame48 FILE] [-bot FILE] [-trace CPU FROM TO FILE] [-dsw A B]
 //
 // OUT gets model.dump, model.pix (+ model.rot) and model.taps. -s16 writes
 // the cart's samples (int16, the lists' rate), -mame48 MAME's mix at 48 kHz
 // as float. -bot plays a game (coin, start, then fire and move) and writes
 // its inputs as a script for MAME. -trace writes CPU's instructions from
-// frame FROM to TO as mame-trace.sh's lines (PC, then registers).
+// frame FROM to TO as mame-trace.sh's lines (PC, then registers). -dsw sets
+// the DIP switches, DSWA and DSWB in hex as MAME's ports read them (MAME's
+// defaults: f7 97); test/gg/dips.sh gives MAME the same through a cfg file.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -144,7 +146,7 @@ static uint8_t zipbuf[1 << 20], scratch[1 << 17];
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: gg_host ROMS.ZIP OUT [-frames N] [-pixevery K] [-script FILE] [-prev 0|1] [-s16 FILE] "
-                        "[-mame48 FILE] [-bot FILE] [-trace CPU FROM TO FILE]\n");
+                        "[-mame48 FILE] [-bot FILE] [-trace CPU FROM TO FILE] [-dsw A B]\n");
         return 2;
     }
     const char *zip = argv[1], *out = argv[2];
@@ -159,6 +161,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-mame48") && i + 1 < argc) m48f = fopen(argv[++i], "wb");
         else if (!strcmp(argv[i], "-bot") && i + 1 < argc) botf = fopen(argv[++i], "w");
         else if (!strcmp(argv[i], "-prof")) prof = 1;
+        else if (!strcmp(argv[i], "-dsw") && i + 2 < argc) {
+            gg_dswa = (uint8_t)strtoul(argv[++i], NULL, 16);
+            gg_dswb = (uint8_t)strtoul(argv[++i], NULL, 16);
+        }
         else if (!strcmp(argv[i], "-trace") && i + 4 < argc) {
             trace_cpu = atoi(argv[++i]);
             trace_from = (uint32_t)atoi(argv[++i]);

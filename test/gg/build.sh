@@ -9,7 +9,7 @@ kit=$repo
 sdk=$kit/sdk/firmware/revc
 out=${1:?usage: test/gg/build.sh OUT}
 cc -std=c11 -O2 -g -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function \
-    -DGG_HOT= -DGGSND_HOT= -DGGVID_HOT= ${GG_CFLAGS:-} \
+    -DGG_HOT= -DGGSND_HOT= -DGGVID_HOT= -DARC_ROMS_NO_CARD ${GG_CFLAGS:-} \
     -I"$repo/src" -I"$kit/lib" -I"$sdk/sdk" -I"$sdk/sdplayer" -I"$kit/tools/mame-compare" \
     "$repo/src/gg.c" "$repo/src/ggsnd.c" "$repo/src/ggvid.c" "$repo/src/ggroms.c" \
     "$kit/lib/wsg/wsg.c" "$kit/lib/resnet/resnet.c" "$kit/lib/arcade/arcroms.c" \

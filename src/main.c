@@ -11,6 +11,11 @@
 // time and makes the picture and the sound. This file starts the console,
 // reads the ROMs from the card, takes the controls and sends the lists.
 //
+// Keypad 3 (or a USB pad's Home) opens the settings page: the board's DIP
+// switches by MAME's names (lib/dips, src/galaga_dips.h), kept in
+// galaga.dip next to the set. The game stops while it's up. Galaga reads
+// its switches when it starts, so a change starts the board again.
+//
 // The note on the menu after RESET (32 characters at most):
 //   "GALAGA 30/s 0L 11.2ms p0 s0 h0"   pictures a second (30 at most), lists
 //                                the console ran again since the start (L,
@@ -35,7 +40,10 @@
 #include "cvinput.h"
 #include "cvsd.h"
 #include "cvusb.h"
+#include "dips/dipsarc.h"
+#include "dips/dipscard.h"
 #include "font8.h"
+#include "galaga_dips.h"
 #include "gbkernel.h"
 #include "gg.h"
 #include "ggroms.h"
@@ -44,6 +52,12 @@
 
 static uint8_t list[CVF_LIST_MAX];
 static fs_t fs;
+static dips_t dips;                     // the settings page, and the board's switches
+static char dips_dir[FS_LNAME];
+static const char *dips_where;          // the set's folder: galaga.dip goes there
+static uint8_t sector[512];
+static arc_late_t late;
+static bool page_closed;                // the note's counts start again
 
 static void tick(void) { cvf_task(time_us_32()); }
 
@@ -96,8 +110,9 @@ static void __attribute__((noreturn)) stop(const char *l1, const char *l2, const
 // ---- the controls ------------------------------------------------------------------------
 // porting.md's arcade keys: the stick or the d-pad; either fire button or
 // any face button; keypad * or # (a pad's minus) for a coin; keypad 1 (a
-// pad's plus) for one player, keypad 2 for two
-static void controls(play_in_t *in) {
+// pad's plus) for one player, keypad 2 for two; and the settings page's
+// keys (dips_keys: keypad 3 or a pad's Home opens it)
+static unsigned controls(play_in_t *in) {
     uint8_t joy, fire, lines;
     cvf_input(&joy, &fire, &lines);
     const int key = cvin_decode_key(lines);
@@ -113,7 +128,38 @@ static void controls(play_in_t *in) {
     in->coin = key == CVIN_STAR || key == CVIN_HASH || (buttons & GP_MINUS);
     in->start1 = key == 1 || (buttons & GP_PLUS);
     in->start2 = key == 2;
+    return dips_keys(!(joy & 1) || (dirs & GP_UP), !(joy & 4) || (dirs & GP_DOWN), in->left, in->right, in->fire, key, -1,
+                     buttons & GP_HOME);
 }
+
+// ---- the settings page (lib/dips) ------------------------------------------------------------
+// While it's up the board waits where it is, and the lists are plain ones:
+// the page and silence.
+static void page_open(void *ctx) {
+    (void)ctx;
+    dips_arc_open(&play_screen);
+}
+static void page_list(void *ctx) {
+    (void)ctx;
+    uint8_t psg[10];
+    send(dips_arc_list(&dips, &play_screen, list, psg, play_silence(psg)));
+}
+// the page closed: a change is kept (dips_frame saved it) and the board
+// starts again; nothing changed, and the game's picture comes back
+static void page_back(void *ctx, bool changed) {
+    (void)ctx;
+    if (changed) {
+        if (!dips.saved) cvf_note("GALAGA: settings not saved");
+        gg_dswa = dips_port(&dips, 0, gg_dswa);
+        gg_dswb = dips_port(&dips, 1, gg_dswb);
+        play_restart();
+    } else {
+        play_redraw();
+    }
+    arc_late_start(&late, cvf_frames(), cvf_waiting());
+    page_closed = true;
+}
+static const dips_calls_t page = {page_open, page_list, page_back};
 
 uint32_t play_us(void) { return time_us_32(); }
 
@@ -147,13 +193,31 @@ int main(void) {
         stop("PUT MAME'S GALAGA.ZIP", "IN /ARCADE ON THE CARD", line, note);
     }
 
+    // the settings: galaga.dip next to the set, if it's there
+    fs_set_writer(&fs, cvsd_write);
+    dips_init(&dips, &galaga_dips);
+    dips_where = dips_folder(&fs, "/GALAGA", dips_dir);
+    if (dips_load(&dips, &fs, dips_where, sector)) {
+        gg_dswa = dips_port(&dips, 0, gg_dswa);
+        gg_dswb = dips_port(&dips, 1, gg_dswb);
+    }
+
     play_start();
-    arc_late_t late;
     arc_late_start(&late, cvf_frames(), cvf_waiting());
     uint32_t t_note = time_us_32(), pics = 0, work_us = 0, lists = 0;
     for (;;) {
         play_in_t in;
-        controls(&in);
+        const unsigned keys = controls(&in);
+        if (!dips_frame(&dips, keys, &fs, dips_where, sector, &page, NULL)) {
+            cvusb_task();
+            if (page_closed) {
+                page_closed = false;
+                t_note = time_us_32();
+                pics = play_run.pictures;
+                work_us = lists = 0;
+            }
+            continue;
+        }
         const uint32_t t0 = time_us_32();
         const size_t n = play_list(list, &in);
         work_us += time_us_32() - t0;

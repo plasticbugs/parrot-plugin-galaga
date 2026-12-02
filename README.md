@@ -9,12 +9,14 @@ Namco's Galaga (1981) on the ColecoVision, from your own MAME set. The board is 
 - Keypad \* or #, or a pad's minus: coin
 - Keypad 1, or a pad's plus: one player
 - Keypad 2: two players
+- Keypad 3, or a pad's Home button: the settings page (lives, difficulty and the other DIP switches)
 - RESET, or both fire buttons and \* held for 2 seconds (Select and Start on a pad): back to the menu
 
 ## What it needs
 
 - The plugin goes in `/PLUGINS/ARCADE` on the card.
 - Your MAME set "galaga" can go anywhere on the card, as `galaga.zip` or as its loose files. The cart looks for `/ARCADE/galaga.zip` first. If it isn't there, the cart asks you to pick it the first time and remembers where it is. For loose files, pick any one of them. It needs MAME 0.288's set, with `51xx.bin` and `54xx.bin`. Each file is found by its CRC, and the screen says which one is missing. Cart firmware older than 1.11 looks only in `/ARCADE` and `/GALAGA`.
+- Settings are kept in `galaga.dip` next to the set. Changing one restarts the game.
 - USB pads need a powered hub between them and the cart.
 
 ## The screen
@@ -81,6 +83,16 @@ is late, and near the end the VDP gets what a byte read wrong off the bus
 can do to it: a green border, a table moved, and wrong names, patterns and
 colours. 600 lists later its registers and tables must be the same as the
 first time.
+
+With `GALAGA_ZIP` set to your `galaga.zip`, `galaga-dips` opens the
+settings page, sets 5 lives, and checks `galaga.dip` on the card and the
+ships in reserve in a game. Then it runs the same card again, a card whose
+page is never opened (no file made), and a card with the 16-byte file the
+menu makes, which the page's change is written into.
+
+`test/gg/dips.sh galaga.zip "f5 d7"` plays a game with those DIP switches
+on the board and in MAME (given to MAME through a cfg file,
+`test/dipcfg.py`) and compares them frame by frame.
 
 ## The picture on the console
 

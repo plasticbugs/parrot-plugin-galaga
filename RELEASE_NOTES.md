@@ -1,3 +1,7 @@
+0.1.7 (not released yet):
+
+- Keypad 3, or a USB pad's Home button, opens the game's settings: difficulty, lives, bonus life, demo sounds and coinage, the arcade's DIP switches. They're kept in `galaga.dip` next to the set, and a change restarts the game.
+
 Changes since 0.1.3:
 
 - Your MAME set can go anywhere on the card now. With cart firmware 1.11 or later, the cart looks for `/ARCADE/galaga.zip`, and if it isn't there it asks you to pick the set once and remembers where it is. With older firmware it looks only in `/ARCADE` and `/GALAGA`.

@@ -29,6 +29,14 @@ typedef struct {
 
 // the ROMs are in gg_rom: power on, and the console's screen to black
 void play_start(void);
+// the board at power on again (its switches changed), the screen's copy of
+// the console's tables kept, and the screen to black
+void play_restart(void);
+// the whole picture drawn again over whatever the console shows (the
+// settings page's), the board carrying on
+void play_redraw(void);
+// the sound off: the PSG bytes into psg (10 bytes), their count
+int play_silence(uint8_t *psg);
 // one list: the controls, the board for the list's time, the picture if
 // one is due, the samples; the list into out (CVF_LIST_MAX of room).
 // Returns its length.

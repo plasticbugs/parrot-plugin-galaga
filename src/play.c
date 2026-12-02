@@ -215,12 +215,18 @@ void play_glyph(int col, int row, const uint8_t lines[8], uint8_t colour) {
 static void on_vblank(const gg_pic_t *p) { keep[arc_run_vblank(&play_run, gg_now())] = *p; }
 
 void play_start(void) {
+    arc_screen_init(&play_screen);
+    play_restart();
+}
+
+void play_restart(void) {
     gg_vblank_hook = on_vblank;
-    gg_init();
+    gg_init();                          // (the characters' bytes are swapped once only)
     ggvid_init();
     colours_init();
-    arc_screen_init(&play_screen);
     arc_dac_init(&dac);
+    coin = (arc_coin_t){0};
+    part = PARTS;
     // the samples: a list's ARC_PCM_N in ARC_PCM_PERIOD_T of the console's
     // cycles; the gain puts the game at an ordinary cartridge's loudness
     // (tools/loudness.sh)
@@ -232,6 +238,15 @@ void play_start(void) {
     play_black();
     arc_run_start(&play_run, gg_time(), ARC_CYCLES_Q16(GG_MAIN_HZ), 2600, 4);
 }
+
+void play_redraw(void) {
+    for (int y = 0; y < HUD_H; y++)     // (no cell is 0xffff: each is drawn again)
+        for (int x = 0; x < HUD_W; x++) hud_drawn[y][x] = 0xffff;
+    memset(black_was, 0, sizeof black_was);
+    part = PARTS;                       // a picture begun before the page: a new one in its place
+}
+
+int play_silence(uint8_t *psg) { return arc_dac_silence(&dac, psg); }
 
 // ---- what the console has, sent again ------------------------------------------------------
 // The console now and then reads a byte of a list wrong off the cart's bus
