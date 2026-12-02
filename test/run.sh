@@ -68,7 +68,7 @@ fi
 # one list into the next, instead of failing lists longer than a frame.
 run() {
     run_one "$@"
-    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG
+    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
 }
 run_one() {
     name=$1; dir=$2; shift 2
@@ -87,12 +87,12 @@ run_one() {
     set +f; IFS=' 	'"$nl"
     if [ $built = 0 ]; then
         echo "  the Mac build FAILED:"; sed 's/^/    /' "$o/build.log" | head -20; status=1
-        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG; return 0
+        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3; return 0
     fi
     if grep -v '^ld: warning' "$o/build.log" | grep -q 'warning:'; then echo "  FAIL: warnings:"; grep 'warning:' "$o/build.log" | sed 's/^/    /' | head; status=1; fi
     PC_OUT=$o "$o/run" || status=1
     # (sh keeps a function's VAR=value prefixes set after it: not into the next run)
-    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG
+    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_BACK_TO_BACK PC_B2B_T PC_B2B_PSG PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
     for want in "$@"; do
         grep -Eq -- "$want" "$o/log.txt" || { echo "  FAIL: nothing in $o/log.txt matches: $want"; status=1; }
     done
@@ -244,7 +244,7 @@ b2b_fails() {
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C').
 # Galaga needs the kit's lib/ files beside src/. Without a card (the
 # models have none unless PC_CARD names an image) it says so and waits for
-# RESET; with an image holding /GALAGA/galaga.zip it plays (docs/testing.md).
+# RESET; with an image holding /ARCADE/galaga.zip it plays (docs/testing.md).
 GG_OPTS="--src ../lib/arcade/arc*.c --src ../lib/wsg/wsg.c --src ../lib/resnet/resnet.c"
 if wanted galaga; then
     # shellcheck disable=SC2086
@@ -257,7 +257,7 @@ if wanted galaga-usb; then
         run galaga-usb "$kit/src" $GG_OPTS 'usb: the port is a host' 'back to the menu'
 fi
 # With GALAGA_CARD=card.img (tools/mkcard.sh of a folder with
-# /GALAGA/galaga.zip, the user's own set), a game: the power-on test, a
+# /ARCADE/galaga.zip, the user's own set), a game: the power-on test, a
 # coin, one player, then play; it must keep up (no list run again)
 if wanted galaga-play; then
   if [ -z "${GALAGA_CARD:-}" ]; then echo "galaga-play: no GALAGA_CARD, left out"; else
@@ -270,6 +270,29 @@ if wanted galaga-play; then
     # shellcheck disable=SC2086
     PC_CARD=$GALAGA_CARD PC_END=60000 PC_SCRIPT="$play" \
         run galaga-play "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s 0L [0-9.]+ms p0 s0 h0"' 'back to the menu'
+  fi
+fi
+# The set the menu found (firmware 1.11, PC_NEED0) when it isn't Galaga's:
+# the screen says which files are missing, and the menu is told it was
+# the wrong one (cvsd_need_bad), so it asks for another next time
+if wanted galaga-wrong; then
+    rm -rf "$out/tree-wrong"; mkdir -p "$out/tree-wrong/MAME"
+    python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").writestr("readme.txt", "not a ROM")' "$out/tree-wrong/MAME/galaga.zip"
+    "$kit/tools/mkcard.sh" "$out/tree-wrong" "$out/card-wrong.cdr" fat32 >/dev/null
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-wrong.cdr PC_NEED0=/MAME/galaga.zip PC_END=2000 \
+        run galaga-wrong "$kit/src" $GG_OPTS 'note "GALAGA: [0-9]+ missing' 'cvsd_need_bad\(0\): /MAME/galaga.zip'
+fi
+# With GALAGA_ZIP=galaga.zip (the user's own set): the set where the menu
+# found it, in a folder of the user's own
+if wanted galaga-need; then
+  if [ -z "${GALAGA_ZIP:-}" ]; then echo "galaga-need: no GALAGA_ZIP, left out"; else
+    rm -rf "$out/tree-need"; mkdir -p "$out/tree-need/MAME/roms"
+    cp "$GALAGA_ZIP" "$out/tree-need/MAME/roms/galaga.zip"
+    "$kit/tools/mkcard.sh" "$out/tree-need" "$out/card-need.cdr" fat32 >/dev/null
+    # shellcheck disable=SC2086
+    PC_CARD=$out/card-need.cdr PC_NEED0=/MAME/roms/galaga.zip PC_END=3000 \
+        run galaga-need "$kit/src" $GG_OPTS 'note "GALAGA [0-9]+/s'
   fi
 fi
 # galaga-play's lists on MAME's ColecoVision, a second time with what a

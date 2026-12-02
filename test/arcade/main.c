@@ -3,10 +3,13 @@
 // it is: a plugin for the Mac only, with a made-up board.
 //
 // It reads three made-up "ROMs" (test/run.sh writes them: 256, 64 and 16
-// bytes made by a formula, never a game's) from /ARCTEST on the card,
-// loose or zipped, and from /ARCTEST.ZIP, each known by its size and
-// CRC-32 (arcroms.h): test/run.sh puts one in each place. Without them, it says which are missing, as an
-// arcade plugin does. With them, it runs a "board" of 3.072 MHz with a
+// bytes made by a formula, never a game's), each known by its size and
+// CRC-32 (arcroms.h), as an arcade plugin with NEEDS /ARCADE/arctest.zip
+// does (arc_roms_need): from the set the menu found (PC_NEED0) and the
+// rest of its folder, or without one from /ARCADE/arctest.zip and its
+// folder, then /ARCTEST, loose or zipped, and /ARCTEST.ZIP. Without them,
+// it says which are missing, as an arcade plugin does, and that the
+// menu's set was the wrong one (cvsd_need_bad). With them, it runs a "board" of 3.072 MHz with a
 // VBLANK 60 times a second (arcrun.h): its picture, a bar that moves a
 // pixel a frame over a still background, is drawn 8 pixels at a time
 // (arcscreen.h), and its sound, a 440 Hz tone, goes out as samples
@@ -37,6 +40,10 @@
 #include "font8.h"                      // the menu's 8x8 font, ASCII 32-95
 #include "gbkernel.h"
 #include "handoff.h"
+
+#ifndef CVPLUGIN_NEED0                  // (cvcart_plugin's NEEDS would define it; this test has no CMakeLists.txt)
+#define CVPLUGIN_NEED0 "/ARCADE/arctest.zip"
+#endif
 
 #define BOARD_HZ 3072000u
 #define VBLANK_CYCLES (BOARD_HZ / 60)
@@ -138,8 +145,10 @@ int main(void) {
     arc_dac_init(&dac);
     make_roms();
     if (!cvsd_card_in() || !cvsd_init() || fs_mount(&fs, cvsd_read) != FS_OK) stop("NO CARD", "", "ARC: no card");
-    const uint32_t found = arc_roms_load(&fs, "/ARCTEST", "/ARCTEST.ZIP", roms, 3, buf, sizeof buf, tick);
+    bool menu;
+    const uint32_t found = arc_roms_need(&fs, 0, CVPLUGIN_NEED0, "/ARCTEST", "/ARCTEST.ZIP", roms, 3, buf, sizeof buf, tick, &menu);
     if (found != ARC_ROMS_ALL(3)) {
+        if (menu) cvsd_need_bad(0);     // the menu asks for another set next time
         const char *first;
         const int missing = arc_roms_missing(roms, 3, found, &first);
         static char line[40], note[48];

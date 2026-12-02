@@ -37,7 +37,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// A Mac model of a board that takes its ROMs from a file in memory
+// (arc_roms_take_mem) builds arcroms.c with -DARC_ROMS_NO_CARD: no
+// arc_roms_load, so no cvsd.h and no file system to link (only swzip.c).
+#ifndef ARC_ROMS_NO_CARD
 #include "cvsd.h"                       // fs_t (the SDK's sdplayer/fsro.h)
+#endif
 
 typedef struct {
     const char *name;                   // MAME's name, for messages
@@ -56,8 +61,23 @@ uint32_t arc_crc32(uint32_t crc, const void *p, uint32_t n);
 // the ROM after it, must fit: the biggest ROM, twice, and 4 KB is
 // plenty). tick: called between sectors (to serve the console), or NULL.
 // Returns the found bits: bit i for roms[i].
+#ifndef ARC_ROMS_NO_CARD
 uint32_t arc_roms_load(fs_t *fs, const char *home, const char *zip, const arc_rom_t *roms, int n, uint8_t *buf,
                        uint32_t max, void (*tick)(void));
+#endif
+#ifndef ARC_ROMS_NO_CARD
+// The set from need k (cvplugin's NEEDS: "/ARCADE/galaga.zip"), as the menu
+// found it (firmware 1.11: cvsd_need): that file first, then the other
+// files in its folder (a parent set's zip, a sound board's, beside it),
+// until all n are found. From an older menu, or the simulator without
+// --need: dflt (the plugin's default path, CVPLUGIN_NEED0) and its folder,
+// then home and zip as arc_roms_load has them (where plugins looked
+// before). *menu (NULL: not wanted): the file was the menu's, so a set
+// without the game's ROMs in it is the wrong one: say so (cvsd_need_bad)
+// before going back, and the menu asks for another next time.
+uint32_t arc_roms_need(fs_t *fs, int k, const char *dflt, const char *home, const char *zip, const arc_rom_t *roms, int n,
+                       uint8_t *buf, uint32_t max, void (*tick)(void), bool *menu);
+#endif
 // The missing ones: how many, and the first one's name in *first
 int arc_roms_missing(const arc_rom_t *roms, int n, uint32_t found, const char **first);
 

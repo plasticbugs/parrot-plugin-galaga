@@ -14,7 +14,7 @@ Namco's Galaga (1981) on the ColecoVision, from your own MAME set. The board is 
 ## What it needs
 
 - The plugin goes in `/PLUGINS/ARCADE` on the card.
-- Your MAME set "galaga" goes in `/GALAGA`, as `galaga.zip` or as its loose files. It needs MAME 0.288's set, with `51xx.bin` and `54xx.bin`. Each file is found by its CRC, and the screen says which one is missing.
+- Your MAME set "galaga" can go anywhere on the card, as `galaga.zip` or as its loose files. The cart looks for `/ARCADE/galaga.zip` first. If it isn't there, the cart asks you to pick it the first time and remembers where it is. For loose files, pick any one of them. It needs MAME 0.288's set, with `51xx.bin` and `54xx.bin`. Each file is found by its CRC, and the screen says which one is missing. Cart firmware older than 1.11 looks only in `/ARCADE` and `/GALAGA`.
 - USB pads need a powered hub between them and the cart.
 
 ## The screen

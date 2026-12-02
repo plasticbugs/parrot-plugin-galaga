@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Parrot Cart contributors
 //
 // Galaga: Namco's Galaga (1981) on the ColecoVision, from the user's own
-// MAME set (galaga.zip in /GALAGA on the card).
+// MAME set (galaga.zip: NEEDS /ARCADE/galaga.zip, wherever the menu found
+// it, or under an older menu /ARCADE, then /GALAGA).
 //
 // The board (src/gg.c: three Z80s, the 06XX, the 51XX and 54XX as MB88
 // MCUs, the WSG and the 54XX's noise through MAME's discrete circuit)
@@ -128,8 +129,9 @@ int main(void) {
         stop("NO CARD", "", "", "GALAGA: no card");
     // a zip's directory and one packed ROM with the ROM after it, in the
     // picture's scratch (the biggest ROM is 4 KB)
-    const uint32_t found =
-        arc_roms_load(&fs, "/GALAGA", "/GALAGA.ZIP", gg_roms, GG_NROMS, play_scratch, sizeof play_scratch, tick);
+    bool menu;
+    const uint32_t found = arc_roms_need(&fs, 0, CVPLUGIN_NEED0, "/GALAGA", "/GALAGA.ZIP", gg_roms, GG_NROMS,
+                                         play_scratch, sizeof play_scratch, tick, &menu);
     if (found != ARC_ROMS_ALL(GG_NROMS)) {
         const char *first;
         const int missing = arc_roms_missing(gg_roms, GG_NROMS, found, &first);
@@ -138,7 +140,11 @@ int main(void) {
         for (char *c = line; *c; c++)
             if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
         snprintf(note, sizeof note, "GALAGA: %d missing, %s", missing, first);   // (32 characters at most)
-        stop("PUT MAME'S GALAGA.ZIP", "IN /GALAGA ON THE CARD", line, note);
+        if (menu) {                     // the set the menu gave: it asks for another next time
+            cvsd_need_bad(0);
+            stop("THAT ISN'T GALAGA'S SET", "PICK IT AGAIN NEXT TIME", line, note);
+        }
+        stop("PUT MAME'S GALAGA.ZIP", "IN /ARCADE ON THE CARD", line, note);
     }
 
     play_start();
