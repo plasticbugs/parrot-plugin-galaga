@@ -14,6 +14,13 @@
 #                  trace (mame-trace.sh); dump.lua skips the frame_done it
 #                  calls at time 0
 #   -seconds N     the time limit (default: frames / fps + 30)
+#   -cfg FILE      MAME's cfg file for the system (its DIP switches, as
+#                  MAME keeps a change made in its menu), into the run's cfg
+#                  folder: <port tag=":DSWA" type="DIPSWITCH" mask="192"
+#                  defvalue="128" value="192" />. type is DIPSWITCH for a
+#                  <dipswitch> of mame -listxml and CONFIG for a
+#                  <configuration> (Pac-Man's Difficulty and Ghost Names):
+#                  MAME ignores a line of the wrong type without a word
 #
 # MAME always runs headless: SDL's dummy video driver, no video, no window
 # that could take the screen, no sound, no throttle, and -seconds_to_run so
@@ -23,10 +30,10 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 die() { echo "mame-dump.sh: $*" >&2; exit 2; }
-[ $# -ge 2 ] || die "usage: mame-dump.sh DESC OUTDIR [-roms ZIP]... [-frames N] [-script FILE] [-pixevery N] [-wav FILE] [-debug] [-seconds N]"
+[ $# -ge 2 ] || die "usage: mame-dump.sh DESC OUTDIR [-roms ZIP]... [-frames N] [-script FILE] [-pixevery N] [-wav FILE] [-debug] [-seconds N] [-cfg FILE]"
 desc=$1; out=$2; shift 2
 [ -f "$desc" ] || die "no description $desc"
-roms=; frames=; script=; pixevery=; wav=; debug=; secs=
+roms=; frames=; script=; pixevery=; wav=; debug=; secs=; cfg=
 while [ $# -gt 0 ]; do
     case $1 in
     -roms) [ $# -ge 2 ] || die "-roms needs a zip"; roms="$roms
@@ -37,6 +44,7 @@ $2"; shift 2 ;;
     -wav) wav=$2; shift 2 ;;
     -debug) debug=1; shift ;;
     -seconds) secs=$2; shift 2 ;;
+    -cfg) cfg=$2; shift 2 ;;
     *) die "what is $1?" ;;
     esac
 done
@@ -54,6 +62,7 @@ fps=$(field fps)
 [ -n "$fps" ] || fps=60
 [ -n "$secs" ] || secs=$(awk -v f="$frames" -v r="$fps" 'BEGIN { printf "%d", f / r + 30.999 }')
 [ -z "$script" ] || [ -f "$script" ] || die "no script $script"
+[ -z "$cfg" ] || [ -f "$cfg" ] || die "no cfg $cfg"
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
@@ -70,6 +79,7 @@ printf '%s\n' "$roms" | while IFS= read -r z; do
     if [ $first = 1 ]; then cp "$z" "$rp/$system.zip"; first=0; else cp "$z" "$rp/"; fi
 done
 mkdir "$rp/cfg" "$rp/nvram" "$rp/snap"
+[ -z "$cfg" ] || cp "$cfg" "$rp/cfg/$system.cfg"
 
 status=0
 MC_DESC="$desc" MC_OUT="$out" MC_FRAMES="$frames" MC_SCRIPT="$script" MC_PIXEVERY="$pixevery" \

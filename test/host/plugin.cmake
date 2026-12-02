@@ -14,7 +14,8 @@
 #                     (or there's a cvframes_controller2()), and
 #                     CVF_BACK_TO_BACK=1 if it has BACK_TO_BACK, and
 #                     CVPLUGIN_NEED0="/PATH" ... for cvcart_plugin()'s NEEDS,
-#                     as cvplugin.cmake defines them
+#                     as cvplugin.cmake defines them, and the defines of
+#                     PLUGIN_SHARED_DEFINES the file gives (DIPS_NO_CREATE)
 #       ID_VAR        cvcart_plugin()'s ID, or ""
 #       NAME_VAR      its NAME, or "" (a ${VAR}: the file's last set(VAR ...))
 #
@@ -27,7 +28,8 @@
 #       paths written out (relative, or from ${PARROTCART_DIR},
 #       ${PARROTCART_SDK}, ${CMAKE_CURRENT_LIST_DIR} or
 #       ${CMAKE_CURRENT_SOURCE_DIR}); defines stay the tests' --define, since
-#       many are for the chip alone
+#       many are for the chip alone (but those of PLUGIN_SHARED_DEFINES, which
+#       plugin_read() gives)
 #
 #   cmake -DPLUGIN_DIR=DIR -P test/host/plugin.cmake
 #       prints the switches as compiler flags: -DCVUSB_PADS=1 ...
@@ -38,6 +40,11 @@
 # and only the words written in it: a feature in a ${VARIABLE} isn't seen.
 
 set(PLUGIN_USB_FEATURES PADS KEYBOARD MOUSE MIDI_IN MIDI_OUT)
+# defines that change what a plugin does, not only how the chip builds it:
+# wherever the CMakeLists.txt gives one (target_compile_definitions(), a
+# source's COMPILE_DEFINITIONS), the builds here define it for every file
+# (lib/dips's DIPS_NO_CREATE: the page's "not saved" path, as on the cart)
+set(PLUGIN_SHARED_DEFINES DIPS_NO_CREATE)
 
 function(plugin_read dir features_var id_var name_var)
   set(text "")
@@ -118,6 +125,13 @@ function(plugin_read dir features_var id_var name_var)
       endif()
     endforeach()
   endif()
+
+  # PLUGIN_SHARED_DEFINES given anywhere in it (comments are out already)
+  foreach(d IN LISTS PLUGIN_SHARED_DEFINES)
+    if(text MATCHES "(^|[^A-Za-z0-9_])(-D)?${d}(=[^ \t\r\n)\"]*)?([^A-Za-z0-9_=]|$)")
+      list(APPEND features "${d}${CMAKE_MATCH_3}")
+    endif()
+  endforeach()
 
   set(${features_var} "${features}" PARENT_SCOPE)
   set(${id_var} "${id}" PARENT_SCOPE)
