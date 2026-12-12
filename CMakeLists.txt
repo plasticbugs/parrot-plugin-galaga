@@ -40,14 +40,6 @@ parrotcart_frames(galaga BACK_TO_BACK)
 
 # The features (docs/features.md): USB pads, and the card for the ROMs
 cvcart_features(galaga PADS CARD)
-# The USB code at -Os, as the kit builds it now (its CVUSB_OPTIMIZE): only
-# core 0 runs it, from a 1 ms timer, and at -O3 it took the RAM the
-# settings page needs.
-file(GLOB_RECURSE usb_os ${PICO_TINYUSB_PATH}/src/*.c)
-foreach(f cvpad.c swpro.c hidpad.c xinput.c cvusb.c)
-    list(APPEND usb_os ${PARROTCART_SDK}/sdk/${f})
-endforeach()
-set_property(SOURCE ${usb_os} APPEND PROPERTY COMPILE_OPTIONS -Os)
 # and the card's file system small too, with the code that makes the
 # settings page's file (lib/dips): it runs at the start and when a setting
 # is saved
@@ -55,6 +47,6 @@ set_property(SOURCE ${PARROTCART_SDK}/sdplayer/fsro.c APPEND PROPERTY COMPILE_OP
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(galaga ID parrotcart.galaga NAME "Galaga" VERSION 0.1.7 BY "Parrot Cart"
+cvcart_plugin(galaga ID parrotcart.galaga NAME "Galaga" VERSION 0.1.8 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE GALAGA.CVP
               NEEDS /ARCADE/galaga.zip USES dips)
