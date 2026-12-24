@@ -47,6 +47,6 @@ set_property(SOURCE ${PARROTCART_SDK}/sdplayer/fsro.c APPEND PROPERTY COMPILE_OP
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(galaga ID parrotcart.galaga NAME "Galaga" VERSION 0.1.8 BY "Parrot Cart"
+cvcart_plugin(galaga ID parrotcart.galaga NAME "Galaga" VERSION 0.1.9 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE GALAGA.CVP
               NEEDS /ARCADE/galaga.zip USES dips)
